@@ -9,7 +9,7 @@
     "build": "vite build",
     "start": "node server/main.ts",
     "test": "vitest run",
-    "typecheck": "tsc"
+    "typecheck": "tsc && tsc -p tsconfig.node.json"
   },
   "dependencies": {
     "react": "^19.3.1",

@@ -10,7 +10,10 @@
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    // Browser code: Node types go in tsconfig.node.json
+    "types": []
   },
-  "include": ["core", "server", "web", "vite.config.ts"]
+  "include": ["core", "web"],
+  "exclude": ["**/*.test.ts"]
 }
