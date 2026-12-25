@@ -153,6 +153,40 @@ export const Cycle = z
   });
 export type Cycle = z.infer<typeof Cycle>;
 
+/** PRD T1. */
+export const SessionMinutes = z.int().min(15).max(120);
+const EpochMs = z.int().nonnegative();
+
+export const Session = z.strictObject({
+  startedAt: EpochMs,
+  finishedAt: EpochMs.nullable(),
+  pick: z.strictObject({
+    state: z.strictObject({
+      cycleId: z.string().startsWith("cycle:"),
+      cyclePosition: z.number().nonnegative(),
+      minutes: SessionMinutes,
+    }),
+    now: EpochMs,
+    seed: z.int(),
+    pickerVersion: Count,
+  }),
+  exercises: z
+    .array(
+      z.strictObject({
+        exerciseId: Id,
+        slot: z.enum(SLOTS),
+        anchor: z.boolean(),
+        /** Planned count. */
+        sets: Count,
+        target: Count,
+        restSec: z.int().nonnegative(),
+      }),
+    )
+    .min(1),
+  removed: z.array(Id),
+});
+export type Session = z.infer<typeof Session>;
+
 export const CycleFile = z
   .strictObject({
     profile: Profile,

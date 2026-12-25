@@ -399,8 +399,8 @@ Decided 2026-12-25; see `docs/adr/`. Hosting (image, Dokku app) ships with the M
 - Auth: password + session cookie. Owner creates accounts by hand (§4).
 - Tests: Vitest for `core/`, harness and server.
 - Storage: one `docs` table. Envelope `{id, kind, body, updatedAt, deleted}`, server adds `user_id`, `seq`; every query filters on `user_id`. Kinds: `profile`, `exercise` (holds favorite and ban), `cycle`, `prescription`, `session`, `feedback`.
-- Sync: push changed docs, pull `seq > cursor`; on app open, on `online`, after session finish. A running session stays local until finished.
-- Session doc keeps pick input `{state, now, seed, pickerVersion}` and its trained minutes; each logged exercise keeps its `restSec`, so trained minutes stay computable after a revision drops the prescription. Feedback doc keeps a full replay snapshot.
+- Sync: push changed docs, pull `seq > cursor`; on app open, on `online`, after session finish. A running session stays local until finished; export omits it too.
+- Session doc keeps pick input `{state, now, seed, pickerVersion}` and its trained minutes; `state` is `{cycleId, cyclePosition, minutes}`: references, no snapshot; each logged exercise keeps its `restSec`, so trained minutes stay computable after a revision drops the prescription. Feedback doc keeps a full replay snapshot.
 - Three LLM operations share one schema: generate (with optional question round), revise, request exercise. Server builds the prompt, calls the model, lints, retries (P6) and enforces allowlist and limits (P9, E10).
 - LLM operations run as jobs, detached from the request: POST returns a job id, client polls (P3). Dokku nginx cuts requests at 60 s (`proxy-read-timeout`; GradeBee task 200). Pending proposals live in a `jobs` table outside `docs`, so a rejected one leaves nothing (P8).
 - LLM prod: Messages API, `claude-opus-5-6`, structured output; org needs 30-day data retention.
