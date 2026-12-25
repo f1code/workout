@@ -1,0 +1,19 @@
+name: Test
+on: push
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # ADR 0001: the server runs core/ unbuilt
+      - run: node core/schema.ts
+      - run: npm run build

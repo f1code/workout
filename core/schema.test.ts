@@ -1,0 +1,145 @@
+import { describe, expect, test } from "vitest";
+import { CycleFile, cycleFileJsonSchema, PATTERNS } from "./schema.ts";
+
+const howTo = { setup: "Stand tall", steps: ["Brace", "Press"], cues: [], mistakes: [] };
+
+const sample = {
+  profile: {
+    equipment: [
+      { name: "dumbbells", note: "pairs", loads: [4, 6, 8] },
+      { name: "mat", note: null, loads: [] },
+    ],
+    experience: "intermediate",
+    age: 45,
+    limitations: "",
+  },
+  library: [
+    {
+      id: "goblet-squat",
+      name: "Goblet squat",
+      pattern: "squat",
+      measure: "weight_reps",
+      perSide: false,
+      equipment: ["dumbbells"],
+      harderVariant: null,
+      howTo,
+      videoQuery: "goblet squat tutorial",
+      videoUrl: null,
+      favorite: true,
+      ban: null,
+    },
+    {
+      id: "side-plank",
+      name: "Side plank",
+      pattern: "anti-rotation",
+      measure: "duration",
+      perSide: true,
+      equipment: ["mat"],
+      harderVariant: null,
+      howTo,
+      videoQuery: "side plank tutorial",
+      videoUrl: "https://example.com/side-plank",
+      favorite: false,
+      ban: { reason: "boring", date: "2026-12-25" },
+    },
+  ],
+  cycle: {
+    goal: "Windsurf camp",
+    minutesPerWeek: 135,
+    totalMinutes: 1620,
+    phases: [
+      { name: "base", slotWeights: { strength: 3, conditioning: 1 } },
+      { name: "build", slotWeights: {} },
+      { name: "peak", slotWeights: { power: 2.5 } },
+    ],
+    prescriptions: [
+      {
+        exerciseId: "goblet-squat",
+        slot: "strength",
+        focus: "goal",
+        anchor: true,
+        anchorByUser: false,
+        priority: 5,
+        phases: ["base", "build"],
+        sets: 3,
+        minSets: 2,
+        reps: [8, 12],
+        restSec: 90,
+        source: "generated",
+        replaces: null,
+      },
+      {
+        exerciseId: "side-plank",
+        slot: "core",
+        focus: "health",
+        anchor: false,
+        anchorByUser: false,
+        priority: 1,
+        phases: ["peak"],
+        sets: 2,
+        minSets: 2,
+        seconds: [30, 60],
+        restSec: 0,
+        source: "requested",
+        replaces: "goblet-squat",
+      },
+    ],
+  },
+};
+
+/** Sets the value at a dotted path, or deletes it when undefined. */
+function sampleWith(changes: Record<string, unknown>) {
+  const file: any = structuredClone(sample);
+  for (const [path, value] of Object.entries(changes)) {
+    const keys = path.split(".");
+    const last = keys.pop()!;
+    const parent = keys.reduce((node, key) => node[key], file);
+    if (value === undefined) delete parent[last];
+    else parent[last] = value;
+  }
+  return file;
+}
+
+test("accepts the sample cycle", () => {
+  expect(CycleFile.parse(sample)).toEqual(sample);
+});
+
+const squat = "cycle.prescriptions.0";
+const plank = "cycle.prescriptions.1";
+
+describe("rejects", () => {
+  test.each<[string, Record<string, unknown>, string, RegExp]>([
+    ["unknown pattern", { "library.0.pattern": "jump" }, "library.0.pattern", /expected one of "squat"/],
+    ["unknown slot", { [`${squat}.slot`]: "legs" }, `${squat}.slot`, /expected one of "warmup"/],
+    ["priority 0", { [`${squat}.priority`]: 0 }, `${squat}.priority`, />=1/],
+    ["priority 6", { [`${squat}.priority`]: 6 }, `${squat}.priority`, /<=5/],
+    ["missing exercise", { [`${squat}.exerciseId`]: "deadlift" }, `${squat}.exerciseId`, /no exercise "deadlift"/],
+    ["duplicate exercise id", { "library.1": sample.library[0], "cycle.prescriptions": [] }, "library.1.id", /duplicate/],
+    ["second prescription", { [plank]: sample.cycle.prescriptions[0] }, `${plank}.exerciseId`, /second prescription/],
+    ["both reps and seconds", { [`${squat}.seconds`]: [30, 60] }, `${squat}.reps`, /exactly one/],
+    ["neither reps nor seconds", { [`${squat}.reps`]: undefined }, `${squat}.reps`, /exactly one/],
+    ["seconds on a reps exercise", { [`${squat}.reps`]: undefined, [`${squat}.seconds`]: [30, 60] }, `${squat}.seconds`, /takes no seconds/],
+    ["reps on a duration exercise", { [`${plank}.seconds`]: undefined, [`${plank}.reps`]: [8, 12] }, `${plank}.reps`, /takes no reps/],
+    ["inverted range", { [`${squat}.reps`]: [12, 8] }, `${squat}.reps`, /low end exceeds/],
+    ["minSets above sets", { [`${squat}.minSets`]: 4 }, `${squat}.minSets`, /exceeds sets/],
+    ["wrong total", { "cycle.totalMinutes": 1600 }, "cycle.totalMinutes", /1620/],
+    ["phases out of order", { "cycle.phases.0.name": "peak" }, "cycle.phases.0.name", /expected "base"/],
+    ["descending loads", { "profile.equipment.0.loads": [6, 4] }, "profile.equipment.0.loads", /ascend/],
+    ["equal loads", { "profile.equipment.0.loads": [4, 4] }, "profile.equipment.0.loads", /ascend/],
+    ["non-http video URL", { "library.0.videoUrl": "javascript:alert(1)" }, "library.0.videoUrl", /URL/],
+    ["id not kebab-case", { "library.0.id": "Goblet Squat" }, "library.0.id", /kebab-case/],
+    ["ban date with time", { "library.1.ban.date": "2026-12-25T10:00:00Z" }, "library.1.ban.date", /ISO date/],
+    ["goal over 500 chars", { "cycle.goal": "x".repeat(501) }, "cycle.goal", /500/],
+    ["prescription without phases", { [`${squat}.phases`]: [] }, `${squat}.phases`, />=1/],
+    ["unknown field", { "cycle.weeks": 12 }, "cycle", /weeks/],
+  ])("%s", (_name, changes, path, reason) => {
+    const result = CycleFile.safeParse(sampleWith(changes));
+    const issues = result.error?.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
+    expect(issues).toContainEqual({ path, message: expect.stringMatching(reason) });
+  });
+});
+
+test("yields JSON Schema with the pattern vocabulary", () => {
+  const schema: any = cycleFileJsonSchema();
+  expect(schema.properties.library.items.properties.pattern.enum).toEqual(PATTERNS);
+});
