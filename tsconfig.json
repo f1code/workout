@@ -14,6 +14,6 @@
     // Browser code: Node types go in tsconfig.node.json
     "types": ["vite/client"]
   },
-  "include": ["core", "web"],
+  "include": ["core", "harness", "web"],
   "exclude": ["**/*.test.ts"]
 }

@@ -157,7 +157,7 @@ export function phaseAt({ phases, totalMinutes }: Pick<Cycle, "phases" | "totalM
 }
 
 /** Bottom of the range until progression sets targets (§6.10). */
-function targetOf({ reps, seconds }: Prescription): number {
+export function targetOf({ reps, seconds }: Prescription): number {
   return (reps ?? seconds)![0];
 }
 
@@ -172,7 +172,7 @@ function lastDoneTimes(history: HistorySession[]): Map<string, number> {
 }
 
 /** FNV-1a, then a mixing step: FNV alone barely spreads the last characters. */
-function hash(seed: number, id: string): number {
+export function hash(seed: number, id: string): number {
   let h = 0x811c9dc5;
   for (const char of `${seed}:${id}`) h = Math.imul(h ^ char.charCodeAt(0), 0x01000193);
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);

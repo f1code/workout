@@ -289,16 +289,24 @@ Profile equipment item: `{ name, note, loads }`, e.g. `{ "name": "dumbbells", "n
 
 ### 9.1 Setup
 
-- `simulate(cycle, schedule, seed) → sessions[]`, fake clock, simulated user completes every set, until trained minutes reach the cycle total.
-- Schedules: 3×/week 45 min; 5×/week 25 min; daily 15 min; erratic (60 min, 10-day gap, 20 min); mixed lengths.
+- `npm run harness` runs it; `npm test` includes it. Code in `harness/`, outside the app.
+- `simulate(file, schedule, seed, picker) → sessions[]`, each with its picker input. `file`: profile, library and cycle. Fake clock, simulated user completes every set at target, until trained minutes reach the cycle total.
+- Schedules, as `[days since last session, minutes]`, repeating; 20 seeds each:
+  - 3×/week: `[2,45] [2,45] [3,45]`
+  - 5×/week: `[1,25] [1,25] [1,25] [1,25] [3,25]`
+  - daily: `[1,15]`
+  - erratic: `[1,60] [10,20]`
+  - mixed: `[2,30] [1,15] [2,60] [1,20] [1,45] [3,120]`
+  - fixed length, 1–4 days apart: 17, 18, 19, 120 min
 - Fixtures: one hand-checked frozen cycle + ~5 generated for varied goals.
 - Hand-checked fixture: "prepare for a windsurf camp"; bands (10, 20, 30 kg), dumbbell pair (2–10 kg each, 2 kg steps), single dumbbell (2–18 kg, 2 kg steps), mat, pull-up bar, elliptical; 135 min per week.
-- Random-picker baseline: must fail tier 1 and score worse on tier 2.
+- Random-picker baseline: random exercises for the phase at full sets, added while they fit, sorted by slot. Must miss anchors on each schedule except 120 min, which holds nearly the whole phase, and score worse on tier 2.
 
 ### 9.2 Tier 1: invariants per session (CI)
 
 - Estimated time within 85–100% of budget, where the phase holds enough exercises.
 - Slot order monotonic; warmup first, cooldown last.
+- Slot, anchor flag and time estimate of each exercise match its prescription.
 - No duplicate exercise; recovery guard holds; sets ≥ `minSets`.
 - Only exercises prescribed for the phase at the cycle position, unbanned.
 - At least one anchor where one fits; anchor time at most half the main time plus one anchor.
