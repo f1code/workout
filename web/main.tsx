@@ -1,13 +1,19 @@
+import "./style.css";
 import { createRoot } from "react-dom/client";
-import { PATTERNS } from "../core/schema.ts";
+import { App } from "./App.tsx";
+import { openDb, readAll } from "./store.ts";
 
-createRoot(document.getElementById("root")!).render(
-  <main>
-    <h1>Workout</h1>
-    <ul>
-      {PATTERNS.map((pattern) => (
-        <li key={pattern}>{pattern}</li>
-      ))}
-    </ul>
-  </main>,
-);
+const root = createRoot(document.getElementById("root")!);
+try {
+  const db = await openDb();
+  root.render(<App db={db} initialDocs={await readAll(db)} />);
+} catch (error) {
+  root.render(
+    <main>
+      <h1>Cannot open local data</h1>
+      <p role="alert">Reload the app. ({(error as Error).message})</p>
+    </main>,
+  );
+}
+
+if (import.meta.env.PROD) void navigator.serviceWorker?.register("/sw.js");

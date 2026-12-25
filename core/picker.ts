@@ -150,7 +150,7 @@ export function pick({ cycle, library, history, cyclePosition, minutes, now, see
   };
 }
 
-function phaseAt({ phases, totalMinutes }: Cycle, position: number): Phase {
+export function phaseAt({ phases, totalMinutes }: Pick<Cycle, "phases" | "totalMinutes">, position: number): Phase {
   // Fractional minutes plus jump credit can sum to just under the boundary.
   const index = Math.floor((position * phases.length) / totalMinutes + 1e-9);
   return phases[Math.min(index, phases.length - 1)]!;

@@ -12,7 +12,7 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     // Browser code: Node types go in tsconfig.node.json
-    "types": []
+    "types": ["vite/client"]
   },
   "include": ["core", "web"],
   "exclude": ["**/*.test.ts"]

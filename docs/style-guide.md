@@ -1,0 +1,183 @@
+# Style guide
+
+## Direction
+
+Ink on chalk-grey, one high-visibility yellow.
+
+- Yellow means "act now or earned": primary button, checked set, filled cycle position, running rest timer. Nothing else is yellow.
+- Yellow is a fill under ink text, never a text colour. One yellow serves both themes; ink on it reads 12.4:1 in sun or in a dim garage.
+- Numbers carry the screen: cycle position, timer and set inputs use heavy tabular figures, large enough to read at arm's length.
+- Controls have 2 px borders and 48 px targets. One card per screen at most: the current exercise.
+- Primary action sits at the bottom, under the thumb.
+
+Rejected: system font with a teal accent. Teal needs a different shade per theme to pass contrast as text and as fill, and reads as "done" green beside a checked set. Kept from that suggestion: system font and the dumbbell.
+
+Rejected: a condensed webfont for numerals. System fonts on both phones have tabular figures at weight 800; cost 0 kB.
+
+## Tokens
+
+```css
+:root {
+  color-scheme: light dark;
+
+  --bg:          light-dark(#EEF0F4, #15181F);
+  --surface:     light-dark(#FFFFFF, #20242E);
+  --ink:         light-dark(#14171F, #F2F4F8);
+  --muted:       light-dark(#4F5666, #A9B0BF);
+  --line:        light-dark(#D3D8E0, #343A48);
+  --border:      light-dark(#697184, #808899);
+  --track:       #687080;
+  --accent:      #FFD21F;
+  --on-accent:   #14171F;
+  --accent-edge: light-dark(#14171F, #FFD21F);
+  --danger:      light-dark(#B42318, #FF9C91);
+  --danger-bg:   light-dark(#FDECEA, #3A1E1C);
+  --focus:       light-dark(#14171F, #FFD21F);
+
+  --font:      system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-s:   0.875rem;
+  --text-m:   1.0625rem;
+  --text-l:   1.375rem;
+  --text-xl:  2rem;
+  --text-num: 3.5rem;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  --radius-control: 8px;
+  --radius-surface: 16px;
+  --stroke: 2px;
+  --target: 3rem;
+  --target-primary: 4rem;
+
+  --fast: 120ms;
+  --slow: 200ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --fast: 0ms; --slow: 0ms; }
+}
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+```
+
+## Color
+
+Ratios computed with the WCAG 2 formula (script, not estimate). Text needs 4.5, control edges and fills need 3.
+
+| Pair | Use | Light | Dark | Min |
+|---|---|---|---|---|
+| `--ink` on `--bg` | body text | 15.70 | 16.13 | 4.5 |
+| `--ink` on `--surface` | card text, inputs | 17.92 | 14.09 | 4.5 |
+| `--muted` on `--bg` | secondary text | 6.45 | 8.16 | 4.5 |
+| `--muted` on `--surface` | secondary text in card | 7.35 | 7.13 | 4.5 |
+| `--on-accent` on `--accent` | primary button, timer bar | 12.36 | 12.36 | 4.5 |
+| `--danger` on `--bg` | error text | 5.76 | 8.81 | 4.5 |
+| `--danger` on `--surface` | error text | 6.57 | 7.70 | 4.5 |
+| `--danger` on `--danger-bg` | error heading, path | 5.75 | 7.53 | 4.5 |
+| `--ink` on `--danger-bg` | error message | 15.67 | 13.80 | 4.5 |
+| `--border` on `--bg` | control edge | 4.28 | 4.99 | 3 |
+| `--border` on `--surface` | input, check edge | 4.89 | 4.36 | 3 |
+| `--track` on `--bg` | unfilled position | 4.36 | 3.57 | 3 |
+| `--accent` on `--track` | filled position | 3.44 | 3.44 | 3 |
+| `--accent-edge` on `--bg` | yellow control edge | 15.70 | 12.26 | 3 |
+| `--focus` on `--bg` | focus ring | 15.70 | 12.26 | 3 |
+| `--focus` on `--surface` | focus ring | 17.92 | 10.71 | 3 |
+
+Lowest text ratio: light 5.75 (`--danger` on `--danger-bg`), dark 7.13 (`--muted` on `--surface`). Lowest non-text: 3.44 in both (`--accent` on `--track`).
+
+Rules:
+
+- `--accent` never colours text or icons. Text on it is `--on-accent`, never `--muted`.
+- Yellow on a light ground gets a `--accent-edge` border; yellow on white alone is 1.4:1.
+- `--track` sits on `--bg` only (2.85 on dark `--surface`).
+- `--line` divides, it marks no control. Control edges use `--border` or `--ink`.
+- `--danger` marks import and validation errors only.
+
+## Type
+
+System font, weights 400, 600, 800 (700 for exercise names and inputs).
+
+| Token | Size | Line height | Weight | Use |
+|---|---|---|---|---|
+| `--text-s` | 14 px | 1.4 | 400, 600 | captions, phase names, set-row labels |
+| `--text-m` | 17 px | 1.45 | 400, 600 | body, buttons, list rows |
+| `--text-l` | 22 px | 1.25 | 700, 800 | exercise name, set inputs, primary button |
+| `--text-xl` | 32 px | 1.1 | 800 | screen title, goal |
+| `--text-num` | 56 px | 1 | 800 | cycle position, rest timer |
+
+- Numbers: `font-variant-numeric: tabular-nums`; at `--text-num` add `letter-spacing: -0.02em`.
+- Sentence case everywhere. No all-caps labels.
+- `--font-mono` for JSON paths in import errors, nowhere else.
+- Body lines stay under 38 rem.
+
+## Spacing and radii
+
+- Spacing steps: 4, 8, 12, 16, 24, 32, 48 px. Screen edge padding `--space-4`. Between blocks `--space-5`. Inside a set row `--space-2`.
+- `--radius-control` (8 px): buttons, inputs, checks. `--radius-surface` (16 px): card, error panel. Position segments 4 px.
+- No shadows. Depth comes from `--surface` on `--bg`.
+- Laptop, from 48 rem wide: list and detail side by side, each column at most 30 rem. Media queries cannot read custom properties, so write `48rem` literally.
+
+## Components
+
+**Button.** Min height `--target`, `--stroke` border, `--radius-control`, weight 600.
+- Primary: `--accent` fill, `--on-accent` text, `--accent-edge` border, height `--target-primary`, full width, `--text-l` at 800. One per screen, at the bottom.
+- Secondary: transparent, `--ink` border and text.
+- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Add a set.
+- Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
+- Pressed: `scale(0.97)` over `--fast`.
+
+**Card.** `--surface`, 1 px `--line`, `--radius-surface`, padding `--space-4`. Marks the current exercise in a session. Home, empty state and collapsed rows use no card.
+
+**Cycle position.** Number at `--text-num` ("12 h 40"), then "of 27 h" in `--muted`. Below: three equal segments, one per phase, 16 px tall, `--track`, filled with `--accent` from the left. Below: phase names at `--text-s`; current phase in `--ink` at 800, others `--muted`. Mark up as `role="progressbar"` with `aria-valuetext="12 h 40 of 27 h, Build"`.
+
+**Error list.** Panel: `--danger-bg`, `--stroke` `--danger` border, `role="alert"`. Heading names the file and the count. One line says nothing was imported. Each item: JSON path in `--font-mono` `--danger`, message below in `--ink`, items split by a 1 px `--danger` rule. Import buttons stay under the panel.
+
+**Set row.** Grid `1.25rem 1fr 4.75rem 4rem 3rem`, gap `--space-2`: set number, last value (`--muted`), weight, reps, check. One header row labels the columns; each input also carries an `aria-label`.
+- Input: 48 px tall, `--surface`, `--stroke` `--border`, `--text-l` 700, centred, `inputmode="decimal"` or `"numeric"`.
+- Check: 48 × 48, `--surface` with `--border` edge; checked: `--accent` fill, `--accent-edge` border, `--on-accent` tick.
+- Checked row: inputs lose border and fill, values stay `--ink`.
+- `reps` and `duration` measures drop the weight column; do not leave a gap.
+
+**Collapsed exercise row.** Min height 56 px, 1 px `--line` below, name at 600, dose in `--muted` `--text-s` ("3 sets of 8–12 reps, each side").
+
+**Timer bar.** `position: fixed; bottom: 0`, full width, bottom padding `max(var(--space-3), env(safe-area-inset-bottom))`. Reserve its height at the end of the list.
+- Between rests: `--surface`, `--stroke` `--line` top border, one line: session clock left, remaining estimate right, `--text-s` 600.
+- Resting: whole bar turns `--accent` with `--on-accent` text. Adds "Rest" and the countdown at `--text-num` on the left; −15 s, +15 s and Skip (secondary buttons, `--on-accent` border) on the right.
+- Countdown uses `role="timer"`.
+
+## Icon
+
+Ink dumbbell on a full-bleed `--accent` square. Glyph fits the maskable safe zone (centre circle, 80% of width), so one source serves Android maskable (192, 512, `"purpose": "any maskable"`) and the iOS touch icon (180, opaque, iOS rounds the corners). Manifest `theme_color` and `background_color`: `#15181F`.
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#FFD21F"/>
+  <g fill="#14171F">
+    <rect x="72" y="236" width="368" height="40" rx="8"/>
+    <rect x="104" y="184" width="44" height="144" rx="10"/>
+    <rect x="156" y="140" width="52" height="232" rx="10"/>
+    <rect x="304" y="140" width="52" height="232" rx="10"/>
+    <rect x="364" y="184" width="44" height="144" rx="10"/>
+  </g>
+</svg>
+```
+
+## Motion
+
+- Motion answers a tap only: button press (`--fast`), check fill (`--fast`), timer bar colour change (`--slow`), how-to sheet slide (`--slow`).
+- No entrance animation, no looping animation. The countdown changes digits, nothing pulses.
+- `prefers-reduced-motion: reduce` sets both durations to 0.
+
+## Wording
+
+- Use `CONTEXT.md` terms: cycle, phase, cycle position, session, exercise, set, swap, skip.
+- Sentence case. Buttons start with a verb and say what happens: "Start workout", "Import a file", "Load the example cycle", "Export data".
+- Units in full with a space: "12 h 40 of 27 h", "90 s rest", "About 16 min left".
+- Errors name the file, the path and the fix. No apology, no exclamation mark.
+- Empty state says what to do next.
+- Cues stay as the cycle wrote them.
