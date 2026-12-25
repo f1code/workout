@@ -95,6 +95,9 @@ describe("with the library from before", () => {
   test.each<[string, Break, string[]]>([
     ["URL on a new exercise", (f) => addExercise(f, { videoUrl: "https://example.com/v" }), ["video-url new-one"]],
     ["name of a library exercise", (f) => addExercise(f, { name: "Pull up!" }), ["duplicate-name new-one"]],
+    ["two new exercises sharing a name", (f) => { addExercise(f, {}); addExercise(f, { id: "new-two" }); }, ["duplicate-name new-one", "duplicate-name new-two"]],
+    ["new unprescribed exercise with equipment outside the profile", (f) => addExercise(f, { equipment: ["rings"] }), ["equipment new-one"]],
+    ["new unprescribed weight_reps exercise without loads", (f) => addExercise(f, { measure: "weight_reps", equipment: ["mat"] }), ["loads new-one"]],
     ["new exercise with a thin how-to", (f) => addExercise(f, { howTo: { ...library[0]!.howTo, steps: ["Pull"] } }), ["how-to new-one"]],
     ["changed library exercise", (f) => { ex(f, "plank").howTo.cues.push("Smile"); }, ["library-changed plank"]],
     ["missing library exercise", (f) => {
@@ -118,6 +121,13 @@ describe("with the library from before", () => {
     const old = structuredClone(fixture);
     thin(old);
     expect(lintBroken(thin, old.library)).toEqual([]);
+  });
+
+  test("accepts an old unprescribed exercise for equipment since sold", () => {
+    const sold: Break = (f) => addExercise(f, { equipment: ["rings"] });
+    const old = structuredClone(fixture);
+    sold(old);
+    expect(lintBroken(sold, old.library)).toEqual([]);
   });
 
   test("ignores key order", () => {

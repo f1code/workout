@@ -326,8 +326,8 @@ Always:
 - Durations plausible: reps 1–30; seconds 10–1200 in `conditioning`, 10–120 elsewhere; `restSec` 0–300. Estimates (§7, top of range): warmup ≤ 3 min and cooldown ≤ 2 min at `minSets`; any exercise ≤ 25 min at `sets`.
 - Priorities spread among rotating exercises: at least 3 distinct values, none held by more than half.
 - Ids, `harderVariant` and `replaces` resolve.
-- Each prescribed exercise's equipment exists in the profile.
-- Each prescribed `weight_reps` exercise names exactly one equipment item with loads (R1 needs a load list).
+- Equipment of each prescribed exercise exists in the profile. After an AI call, of new exercises too.
+- Each `weight_reps` exercise, same scope, names exactly one equipment item with loads (R1 needs a load list).
 - Every exercise: ≥ 2 how-to steps, non-empty `videoQuery`. After an AI call, only new exercises.
 
 After an AI call, against the library from before it:
