@@ -114,7 +114,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 ### 6.7 Home
 
-- O1 M Shows goal, cycle position ("9 h 20 of 27 h · Build"), trained minutes of the last 7 days against minutes per week, projected end date at the pace of the last 28 days, days since last session.
+- O1 M Shows goal, cycle position ("9 h 20 of 27 h" above a bar with one segment per phase), trained minutes of the last 7 days against minutes per week, projected end date at the pace of the last 28 days, days since last session.
 - O2 M "Start workout" opens session setup.
 - O3 M Resume banner while a session is active on this device.
 - O4 S Check-in prompt when phases 1 and 2 end, and after "jump to next phase". It never blocks, shows once per boundary, and its dismissal syncs. Check-in stays available by hand.

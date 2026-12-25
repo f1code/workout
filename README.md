@@ -19,4 +19,4 @@ docker run --rm -p 8080:8080 workout
 
 A push to `main` tests, builds and deploys (`.github/workflows/deploy.yml`).
 
-Product: `docs/2026-12-23-workout-app-prd.md`. Decisions: `docs/adr/`. Vocabulary: `CONTEXT.md`.
+Product: `docs/2026-12-23-workout-app-prd.md`. Decisions: `docs/adr/`. Vocabulary: `CONTEXT.md`. Look and wording: `docs/style-guide.md`.
