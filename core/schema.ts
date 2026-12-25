@@ -1,0 +1,197 @@
+import { z } from "zod";
+
+export const PATTERNS = [
+  "squat",
+  "hinge",
+  "lunge",
+  "horizontal-push",
+  "vertical-push",
+  "horizontal-pull",
+  "vertical-pull",
+  "carry",
+  "anti-extension",
+  "anti-rotation",
+  "rotation",
+  "locomotion",
+] as const;
+
+export const SLOTS = [
+  "warmup",
+  "power",
+  "strength",
+  "accessory",
+  "core",
+  "conditioning",
+  "cooldown",
+] as const;
+
+export const MEASURES = ["weight_reps", "reps", "duration"] as const;
+
+export const PHASES = ["base", "build", "peak"] as const;
+
+const Text = z.string().trim().min(1);
+const Id = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "must be kebab-case");
+const Count = z.int().positive();
+const Range = z
+  .tuple([Count, Count])
+  .refine(([lo, hi]) => lo <= hi, "low end exceeds high end");
+
+export const Profile = z.strictObject({
+  equipment: z.array(
+    z.strictObject({
+      name: Text,
+      note: z.string().nullable(),
+      loads: z
+        .array(z.number().positive())
+        .refine(
+          (loads) => loads.every((kg, i) => i === 0 || kg > loads[i - 1]!),
+          "loads must ascend",
+        ),
+    }),
+  ),
+  experience: z.enum(["beginner", "intermediate", "advanced"]),
+  age: Count,
+  limitations: z.string(),
+});
+export type Profile = z.infer<typeof Profile>;
+
+export const Exercise = z.strictObject({
+  id: Id,
+  name: Text,
+  pattern: z.enum(PATTERNS),
+  measure: z.enum(MEASURES),
+  perSide: z.boolean(),
+  equipment: z.array(Text),
+  harderVariant: Id.nullable(),
+  howTo: z.strictObject({
+    setup: z.string(),
+    steps: z.array(Text),
+    cues: z.array(Text),
+    mistakes: z.array(Text),
+  }),
+  videoQuery: z.string(),
+  videoUrl: z.url({ protocol: /^https?$/ }).nullable(),
+  favorite: z.boolean(),
+  ban: z
+    .strictObject({
+      reason: z
+        .enum(["hurts", "dislike", "no equipment", "too hard", "boring"])
+        .nullable(),
+      date: z.iso.date(),
+    })
+    .nullable(),
+});
+export type Exercise = z.infer<typeof Exercise>;
+
+export const Prescription = z
+  .strictObject({
+    exerciseId: Id,
+    slot: z.enum(SLOTS),
+    focus: z.enum(["goal", "health"]),
+    anchor: z.boolean(),
+    anchorByUser: z.boolean(),
+    priority: z.int().min(1).max(5),
+    phases: z.array(z.enum(PHASES)).min(1),
+    sets: Count,
+    minSets: Count,
+    reps: Range.optional(),
+    seconds: Range.optional(),
+    restSec: z.int().nonnegative(),
+    source: z.enum(["generated", "requested"]),
+    replaces: Id.nullable(),
+  })
+  .refine((p) => (p.reps === undefined) !== (p.seconds === undefined), {
+    path: ["reps"],
+    error: "needs exactly one of reps and seconds",
+  })
+  .refine((p) => p.minSets <= p.sets, {
+    path: ["minSets"],
+    error: "minSets exceeds sets",
+  });
+export type Prescription = z.infer<typeof Prescription>;
+
+export const Phase = z.strictObject({
+  name: z.enum(PHASES),
+  slotWeights: z.partialRecord(z.enum(SLOTS), z.number().positive()),
+});
+export type Phase = z.infer<typeof Phase>;
+
+export const Cycle = z
+  .strictObject({
+    goal: Text.max(500),
+    minutesPerWeek: Count,
+    totalMinutes: Count,
+    phases: z.tuple([
+      Phase.extend({ name: z.literal(PHASES[0]) }),
+      Phase.extend({ name: z.literal(PHASES[1]) }),
+      Phase.extend({ name: z.literal(PHASES[2]) }),
+    ]),
+    prescriptions: z.array(Prescription),
+  })
+  .superRefine((cycle, ctx) => {
+    const total = cycle.minutesPerWeek * 12;
+    if (cycle.totalMinutes !== total) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["totalMinutes"],
+        message: `must be minutesPerWeek × 12 = ${total}`,
+      });
+    }
+    const seen = new Set<string>();
+    cycle.prescriptions.forEach(({ exerciseId }, i) => {
+      if (seen.has(exerciseId)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["prescriptions", i, "exerciseId"],
+          message: `second prescription for "${exerciseId}"`,
+        });
+      }
+      seen.add(exerciseId);
+    });
+  });
+export type Cycle = z.infer<typeof Cycle>;
+
+export const CycleFile = z
+  .strictObject({
+    profile: Profile,
+    library: z.array(Exercise),
+    cycle: Cycle,
+  })
+  .superRefine(({ library, cycle }, ctx) => {
+    const byId = new Map<string, Exercise>();
+    library.forEach((exercise, i) => {
+      if (byId.has(exercise.id)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["library", i, "id"],
+          message: `duplicate exercise id "${exercise.id}"`,
+        });
+      }
+      byId.set(exercise.id, exercise);
+    });
+    cycle.prescriptions.forEach((p, i) => {
+      const exercise = byId.get(p.exerciseId);
+      if (!exercise) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["cycle", "prescriptions", i, "exerciseId"],
+          message: `no exercise "${p.exerciseId}" in library`,
+        });
+        return;
+      }
+      const wrong = exercise.measure === "duration" ? "reps" : "seconds";
+      if (p[wrong] !== undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["cycle", "prescriptions", i, wrong],
+          message: `"${p.exerciseId}" has measure ${exercise.measure}, which takes no ${wrong}`,
+        });
+      }
+    });
+  });
+export type CycleFile = z.infer<typeof CycleFile>;
+
+/** Omits the cross-field checks: JSON Schema output still needs `CycleFile` parsing. */
+export function cycleFileJsonSchema() {
+  return z.toJSONSchema(CycleFile);
+}
