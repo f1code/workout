@@ -50,8 +50,12 @@ export function parse(data: unknown): Parsed {
   return { docs: toDocs(file.data) };
 }
 
-export function toBackup(docs: StoredDoc[]): string {
-  return JSON.stringify({ format: FORMAT, version: 1, docs: docs.map(({ unsent, ...doc }) => doc) }, null, 2);
+/** Leaves out unfinished sessions: they stay on their device (PRD L13, S6). */
+export function toBackup(stored: StoredDoc[]): string {
+  const docs = stored
+    .filter((doc) => doc.kind !== "session" || doc.body.finishedAt !== null)
+    .map(({ unsent, ...doc }) => doc);
+  return JSON.stringify({ format: FORMAT, version: 1, docs }, null, 2);
 }
 
 function toDocs({ profile, library, cycle: { prescriptions, ...cycle } }: CycleFile): Change[] {

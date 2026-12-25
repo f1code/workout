@@ -1,7 +1,7 @@
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
-import { importDocs, openDb, readAll, remove } from "./store.ts";
+import { type Change, importDocs, openDb, put, readAll, remove } from "./store.ts";
 import { parse, parseText, toBackup } from "./transfer.ts";
 
 type File = typeof windsurfCamp;
@@ -80,6 +80,26 @@ describe("backup", () => {
     const other = await freshDb();
     await importDocs(other, docsOf(JSON.parse(text)));
     expect(await readAll(other)).toEqual(before);
+  });
+
+  test("leaves out unfinished sessions", async () => {
+    const session = (finishedAt: number | null): Change => ({
+      id: `session:${crypto.randomUUID()}`,
+      kind: "session",
+      body: {
+        startedAt: 1,
+        finishedAt,
+        pick: { state: { cycleId: "cycle:x", cyclePosition: 0, minutes: 30 }, now: 1, seed: 1, pickerVersion: 1 },
+        exercises: [{ exerciseId: "pull-up", slot: "strength", anchor: true, sets: 3, target: 5, restSec: 90 }],
+        removed: [],
+      },
+    });
+    const finished = await put(db, session(2));
+    await put(db, session(null));
+    const { docs } = JSON.parse(toBackup(await readAll(db)));
+    const kept = docs.filter((d: { kind: string }) => d.kind === "session");
+    expect(kept.map((d: { id: string }) => d.id)).toEqual([finished.id]);
+    expect(problemsOf({ format: "workout-backup", version: 1, docs })).toEqual([]);
   });
 
   test("checks envelopes and bodies", async () => {

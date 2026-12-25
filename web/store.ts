@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Cycle, Exercise, Prescription, Profile } from "../core/schema.ts";
+import { Cycle, Exercise, Prescription, Profile, Session } from "../core/schema.ts";
 
 const CycleBody = z
   .strictObject(Cycle.shape)
@@ -20,6 +20,7 @@ const DocShape = z.discriminatedUnion(
     z.strictObject({ ...envelope, kind: z.literal("exercise"), body: Exercise }),
     z.strictObject({ ...envelope, kind: z.literal("cycle"), body: CycleBody }),
     z.strictObject({ ...envelope, kind: z.literal("prescription"), body: Prescription }),
+    z.strictObject({ ...envelope, kind: z.literal("session"), body: Session }),
   ],
   "unknown doc kind",
 );
@@ -43,6 +44,7 @@ function idMatches(doc: Change): boolean {
     case "exercise":
       return doc.id === `exercise:${doc.body.id}`;
     case "cycle":
+    case "session":
       return UUID.safeParse(first).success && !rest.length;
     case "prescription":
       return UUID.safeParse(first).success && rest.join(":") === doc.body.exerciseId;
@@ -60,10 +62,11 @@ export function readAll(db: IDBDatabase): Promise<StoredDoc[]> {
   return result(db.transaction("docs").objectStore("docs").getAll());
 }
 
-export function put(db: IDBDatabase, change: Change): Promise<void> {
+export async function put(db: IDBDatabase, change: Change): Promise<StoredDoc> {
   const tx = db.transaction("docs", "readwrite");
-  write(tx, { ...change, updatedAt: Date.now(), deleted: false } as Doc);
-  return committed(tx);
+  const stored = write(tx, { ...change, updatedAt: Date.now(), deleted: false } as Doc);
+  await committed(tx);
+  return stored;
 }
 
 export async function remove(db: IDBDatabase, id: string): Promise<void> {

@@ -1,6 +1,7 @@
 import "./style.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { ReloadButton } from "./ReloadButton.tsx";
 import { openDb, readAll } from "./store.ts";
 
 const root = createRoot(document.getElementById("root")!);
@@ -12,6 +13,9 @@ try {
     <main>
       <h1>Cannot open local data</h1>
       <p role="alert">Reload the app. ({(error as Error).message})</p>
+      <div className="actions">
+        <ReloadButton />
+      </div>
     </main>,
   );
 }

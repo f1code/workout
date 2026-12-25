@@ -125,11 +125,13 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 ## Components
 
 **Button.** Min height `--target`, `--stroke` border, `--radius-control`, weight 600.
-- Primary: `--accent` fill, `--on-accent` text, `--accent-edge` border, height `--target-primary`, full width, `--text-l` at 800. One per screen, at the bottom.
+- Primary: `--accent` fill, `--on-accent` text, `--accent-edge` border, height `--target-primary`, full width, `--text-l` at 800. One per screen, at the bottom. Session setup keeps it in a sticky bar, Back on its left.
 - Secondary: transparent, `--ink` border and text.
 - Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Add a set.
 - Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
 - Pressed: `scale(0.97)` over `--fast`.
+
+**Chip.** Radio button drawn as a control: min 48 × 48 px, `--stroke` `--border` edge, `--radius-control`, weight 600. Selected: `--ink` fill, `--bg` text. Chips in a row wrap.
 
 **Card.** `--surface`, 1 px `--line`, `--radius-surface`, padding `--space-4`. Marks the current exercise in a session. Home, empty state and collapsed rows use no card.
 
@@ -143,7 +145,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Checked row: inputs lose border and fill, values stay `--ink`.
 - `reps` and `duration` measures drop the weight column; do not leave a gap.
 
-**Collapsed exercise row.** Min height 56 px, 1 px `--line` below, name at 600, dose in `--muted` `--text-s` ("3 sets of 8–12 reps, each side").
+**Collapsed exercise row.** Min height 56 px, 1 px `--line` below, name at 600, dose in `--muted` `--text-s`. The dose shows the target, not the range: "3 sets of 8 reps, each side", "3 sets of 30 s". In session setup the row ends in a quiet Remove button; a removed row keeps its place, name crossed out in `--muted`, button "Add back".
 
 **Timer bar.** `position: fixed; bottom: 0`, full width, bottom padding `max(var(--space-3), env(safe-area-inset-bottom))`. Reserve its height at the end of the list.
 - Between rests: `--surface`, `--stroke` `--line` top border, one line: session clock left, remaining estimate right, `--text-s` 600.

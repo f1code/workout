@@ -2,38 +2,64 @@ import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { cyclePosition } from "../core/estimate.ts";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import { phaseAt } from "../core/picker.ts";
-import { type CycleBody, importDocs, readAll, type StoredDoc } from "./store.ts";
+import { ReloadButton } from "./ReloadButton.tsx";
+import { SessionScreen, Setup } from "./Setup.tsx";
+import { liveCycle, unfinishedSession } from "./session.ts";
+import { type Change, type CycleBody, importDocs, put, readAll, type StoredDoc } from "./store.ts";
 import { type Parsed, parse, parseText, type Problem, toBackup } from "./transfer.ts";
 
 const PHASE_LABELS = { base: "Base", build: "Build", peak: "Peak" };
 
+type Screen = "home" | "setup" | "session";
+
 export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredDoc[] }) {
   const [docs, setDocs] = useState(initialDocs);
-  // Two devices that each loaded a cycle before syncing leave two.
-  const cycles = docs.filter((doc) => !doc.deleted).filter((doc) => doc.kind === "cycle");
-  const cycle = cycles.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  const [screen, setScreen] = useState<Screen>("home");
+  const cycle = liveCycle(docs);
+  const session = unfinishedSession(docs);
 
-  if (cycle) return <Home db={db} cycle={cycle.body} justImported={docs !== initialDocs} />;
-  return <NoCycle db={db} onImported={setDocs} />;
+  useEffect(() => {
+    const goHome = () => setScreen("home");
+    addEventListener("popstate", goHome);
+    return () => removeEventListener("popstate", goHome);
+  }, []);
+
+  const shown = cycle ? screen : "no cycle";
+  const lastShown = useRef(shown);
+  // The control that held focus is gone.
+  useEffect(() => {
+    if (shown === lastShown.current) return;
+    lastShown.current = shown;
+    scrollTo(0, 0);
+    document.querySelector("h1")!.focus();
+  }, [shown]);
+
+  function openSetup() {
+    history.pushState(null, "");
+    setScreen("setup");
+  }
+
+  async function start(change: Change) {
+    const saved = await put(db, change);
+    setDocs((docs) => [...docs.filter(({ id }) => id !== saved.id), saved]);
+    // The session takes over setup's history entry. The user may have gone back during the save.
+    setScreen((screen) => (screen === "setup" ? "session" : screen));
+  }
+
+  if (!cycle) return <NoCycle db={db} onImported={setDocs} />;
+  if (screen === "setup") return <Setup docs={docs} cycle={cycle} onStart={start} />;
+  if (screen === "session" && session) return <SessionScreen docs={docs} session={session} />;
+  return <Home db={db} cycle={cycle.body} onStart={openSetup} />;
 }
 
-function Home({ db, cycle, justImported }: { db: IDBDatabase; cycle: CycleBody; justImported: boolean }) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  // The import button that held focus is gone.
-  useEffect(() => {
-    if (justImported) heading.current!.focus();
-  }, [justImported]);
-
+function Home({ db, cycle, onStart }: { db: IDBDatabase; cycle: CycleBody; onStart: () => void }) {
   return (
     <main>
-      <h1 ref={heading} tabIndex={-1}>{cycle.goal}</h1>
-      {/* No sessions stored yet: task 11 adds them. */}
+      <h1 tabIndex={-1}>{cycle.goal}</h1>
+      {/* No logged sets yet: task 11 adds them. */}
       <Position cycle={cycle} position={cyclePosition([], 0)} />
       <div className="actions">
-        <p id="start-note" className="small muted">
-          Session setup comes next
-        </p>
-        <button className="btn btn-primary" disabled aria-describedby="start-note">
+        <button className="btn btn-primary" onClick={onStart}>
           Start workout
         </button>
         <ExportButton db={db} />
@@ -85,7 +111,7 @@ function formatMinutes(minutes: number): string {
   return `${Math.floor(minutes / 60)} h${rest ? ` ${String(rest).padStart(2, "0")}` : ""}`;
 }
 
-type Failure = { title: string; problems: Problem[] };
+type Failure = { title: string; problems: Problem[]; reload?: boolean };
 type NoCycleProps = { db: IDBDatabase; onImported: (docs: StoredDoc[]) => void };
 
 function NoCycle({ db, onImported }: NoCycleProps) {
@@ -105,7 +131,7 @@ function NoCycle({ db, onImported }: NoCycleProps) {
       void navigator.storage?.persist();
     } catch (error) {
       const message = `Reload the app. (${(error as Error).message})`;
-      setFailure({ title: `Could not import ${source}`, problems: [{ path: "", message }] });
+      setFailure({ title: `Could not import ${source}`, problems: [{ path: "", message }], reload: true });
     }
   }
 
@@ -134,7 +160,7 @@ function NoCycle({ db, onImported }: NoCycleProps) {
   );
 }
 
-function Errors({ title, problems }: Failure) {
+function Errors({ title, problems, reload }: Failure) {
   return (
     <div className="errors" role="alert">
       <h2>{title}</h2>
@@ -147,6 +173,7 @@ function Errors({ title, problems }: Failure) {
           </li>
         ))}
       </ul>
+      {reload && <ReloadButton />}
     </div>
   );
 }
@@ -176,7 +203,12 @@ function ExportButton({ db }: { db: IDBDatabase }) {
       <button className="btn btn-quiet" onClick={download}>
         Export data
       </button>
-      {error && <p role="alert">Could not export. Reload and try again. ({error})</p>}
+      {error && (
+        <>
+          <p role="alert">Could not export. Reload and try again. ({error})</p>
+          <ReloadButton />
+        </>
+      )}
     </>
   );
 }
