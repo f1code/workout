@@ -38,8 +38,9 @@ export function simulate(
     now += days * DAY_MS;
     const input = { cycle, library, history, cyclePosition: position, minutes, now, seed: seed * 1000 + n };
     const session = picker(input);
-    const exercises = session.exercises.map(({ exerciseId, sets, target }) => ({
+    const exercises = session.exercises.map(({ exerciseId, slot, sets, target }) => ({
       exerciseId,
+      slot,
       restSec: restSec.get(exerciseId)!,
       sets: Array<number>(sets).fill(target),
     }));

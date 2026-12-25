@@ -12,6 +12,8 @@ const base: PickInput = { ...fixture, history: [], cyclePosition: 0, minutes: 45
 
 test.each([
   [15, 1],
+  [20, 2],
+  [25, 2],
   [30, 2],
   [45, 3],
   [60, 4],
@@ -41,19 +43,20 @@ test.each([
   expect(pick({ ...base, cyclePosition: position }).phase).toBe(phase);
 });
 
-type Spec = Partial<Prescription> & Pick<Exercise, "id" | "pattern">;
+type Spec = Partial<Prescription> & Pick<Exercise, "id" | "pattern"> & Partial<Pick<Exercise, "favorite" | "ban">>;
 
 /** Default 15 min: budget 900 s, main time 600 s. Each exercise: 1 set of 155 s without rest, so 200 s with setup, unless its spec says otherwise. */
 function pickFrom(specs: Spec[], input: Partial<PickInput> = {}, slotWeights = {}) {
   const file = CycleFile.parse({
     profile: fixture.profile,
-    library: specs.map(({ id, pattern }) => ({
+    library: specs.map(({ id, pattern, favorite = false, ban = null }) => ({
       ...fixture.library[0]!, id, name: id, pattern, measure: "duration", perSide: false, equipment: [],
+      favorite, ban,
     })),
     cycle: {
       ...fixture.cycle,
       phases: fixture.cycle.phases.map(({ name }) => ({ name, slotWeights })),
-      prescriptions: specs.map(({ id, pattern: _, ...changes }) => ({
+      prescriptions: specs.map(({ id, pattern: _, favorite: _f, ban: _b, ...changes }) => ({
         exerciseId: id, slot: "strength", focus: "goal", anchor: false, anchorByUser: false, priority: 3,
         phases: ["base"], sets: 1, minSets: 1, seconds: [155, 170], restSec: 0, source: "generated", replaces: null,
         ...changes,
@@ -64,8 +67,10 @@ function pickFrom(specs: Spec[], input: Partial<PickInput> = {}, slotWeights = {
 }
 const ids = (session: PickedSession) => session.exercises.map((e) => e.exerciseId);
 const setsById = (session: PickedSession) => Object.fromEntries(session.exercises.map((e) => [e.exerciseId, e.sets]));
-const done = (exerciseId: string, daysAgo: number, sets = [75]): HistorySession =>
-  ({ startedAt: NOW - daysAgo * DAY, exercises: [{ exerciseId, sets }] });
+/** The default slot sets off no recovery guard. */
+const done = (
+  exerciseId: string, daysAgo: number, sets = [75], slot: Prescription["slot"] = "accessory",
+): HistorySession => ({ startedAt: NOW - daysAgo * DAY, exercises: [{ exerciseId, slot, sets }] });
 
 describe("anchors", () => {
   const two: Spec[] = [
@@ -80,6 +85,11 @@ describe("anchors", () => {
     expect(first([done("a", 9), done("b", 5), done("a", 1)])).toEqual(["b"]);
     expect(first([done("a", 100)])).toEqual(["b"]);
     expect(first([done("a", 100), done("b", 5, [])])).toEqual(["b"]);
+  });
+
+  test("a favorite gets no head start", () => {
+    const specs = two.map((a) => ({ ...a, seconds: [555, 555] as [number, number], favorite: a.id === "a" }));
+    expect(ids(pickFrom(specs, { history: [done("a", 3), done("b", 5)] }))).toEqual(["b"]);
   });
 
   test("stop at half of main time; the rest passes to rotating exercises", () => {
@@ -127,6 +137,12 @@ describe("rotating exercises", () => {
     expect(winners(two, [done("a", 0.1), done("b", 0.9)])).toEqual(new Set(["a", "b"]));
   });
 
+  test("a favorite counts double", () => {
+    const [a, b] = [{ ...two[0]!, favorite: true }, two[1]!];
+    expect(winners([a, { ...b, priority: 5 }])).toEqual(new Set(["a"]));
+    expect(winners([a, b], [], { core: 2 })).toEqual(new Set(["a", "b"]));
+  });
+
   test("patterns repeat only when no unused one fits, anchors' patterns included", () => {
     const specs: Spec[] = [
       { id: "anchor", pattern: "squat", anchor: true },
@@ -153,6 +169,121 @@ describe("rotating exercises", () => {
     ];
     expect(setsById(pickFrom(specs))).toEqual({ a: 3, b: 1 });
   });
+});
+
+describe("recovery guard", () => {
+  const specs: Spec[] = [
+    { id: "anchor", pattern: "squat", anchor: true },
+    { id: "power", pattern: "squat", slot: "power" },
+    { id: "accessory", pattern: "squat", slot: "accessory" },
+    { id: "other", pattern: "hinge" },
+  ];
+  const all = ["power", "anchor", "other", "accessory"];
+  const after = (...history: HistorySession[]) => ids(pickFrom(specs, { minutes: 60, history }));
+
+  test("a pattern trained in strength or power under 36 h ago leaves both slots", () => {
+    expect(after(done("anchor", 1.49, [75], "strength"))).toEqual(["other", "accessory"]);
+    expect(after(done("power", 1.49, [75], "power"))).toEqual(["other", "accessory"]);
+    expect(after(done("anchor", 1.5, [75], "strength"))).toEqual(all);
+  });
+
+  test("the slot comes from the log; exercises without a set do not count", () => {
+    expect(after(done("accessory", 1, [75], "strength"))).toEqual(["other", "accessory"]);
+    expect(after(done("anchor", 1, [75], "accessory"))).toEqual(all);
+    expect(after(done("anchor", 1, [], "strength"))).toEqual(all);
+  });
+});
+
+describe("health hold", () => {
+  // 480 s each. Main time is 1440 s at 29 min, 1500 s at 30 min; the reserves add 300 s.
+  const seconds: [number, number] = [435, 435];
+  const goals = (["squat", "hinge", "lunge"] as const).map((pattern): Spec => ({ id: pattern, pattern, seconds, priority: 5 }));
+  const health: Spec = { id: "health", pattern: "carry", seconds, priority: 1, focus: "health" };
+  const picked = (specs: Spec[], minutes: number) => ids(pickFrom(specs, { minutes }));
+
+  test("applies from 25 min of main time", () => {
+    expect(picked([...goals, health], 29)).not.toContain("health");
+    expect(picked([...goals, health], 30)).toContain("health");
+    expect(picked([...goals, health], 30)).toHaveLength(3);
+  });
+
+  test("leaves goal exercises 70% of main time", () => {
+    const large = { ...health, seconds: [755, 755] as [number, number] };
+    const goal = (seconds: number): Spec => ({ ...goals[0]!, id: "goal", seconds: [seconds, seconds] });
+    // 45 s of setup on top: 1050 s fits beside the 450 s held, 1055 s does not.
+    expect(picked([goal(1005), large], 30)).toEqual(["goal"]);
+    expect(picked([goal(1010), large], 30)).toEqual(["health"]);
+  });
+
+  test("counts anchors", () => {
+    const anchor: Spec = { ...health, id: "anchor", pattern: "rotation", anchor: true };
+    const session = picked([...goals, health, anchor], 30);
+    expect(session).toHaveLength(3);
+    expect(session).not.toContain("health");
+  });
+
+  test("time health cannot use goes to goal exercises", () => {
+    expect(picked(goals, 30)).toHaveLength(3);
+  });
+});
+
+describe("requested exercises", () => {
+  const seconds: [number, number] = [355, 355];
+  const specs: Spec[] = [
+    { id: "anchor", pattern: "squat", anchor: true },
+    { id: "requested", pattern: "squat", seconds, priority: 1, source: "requested" },
+    { id: "other", pattern: "hinge", seconds, priority: 5 },
+  ];
+  const change = (changes: Partial<Spec>) => specs.map((s) => (s.id === "requested" ? { ...s, ...changes } : s));
+
+  test("go first until their first logged set, even with a used pattern", () => {
+    expect(ids(pickFrom(specs))).toEqual(["anchor", "requested"]);
+    expect(ids(pickFrom(specs, { history: [done("requested", 5, [])] }))).toEqual(["anchor", "requested"]);
+    expect(ids(pickFrom(specs, { history: [done("requested", 5)] }))).toEqual(["anchor", "other"]);
+  });
+
+  test("rank by score among themselves, used pattern or not", () => {
+    const second: Spec = { id: "second", pattern: "lunge", seconds, priority: 2, source: "requested" };
+    expect(ids(pickFrom([...specs, second]))).toEqual(["anchor", "second"]);
+    expect(ids(pickFrom([...change({ priority: 3 }), second]))).toEqual(["anchor", "requested"]);
+  });
+
+  test("yield to budget, guard and ban", () => {
+    expect(ids(pickFrom(change({ seconds: [900, 900] })))).toEqual(["anchor", "other"]);
+    expect(ids(pickFrom(change({ ban: { reason: null, date: "2026-12-01" } })))).toEqual(["anchor", "other"]);
+    expect(ids(pickFrom(specs, { history: [done("anchor", 1, [75], "strength")] }))).toEqual(["other"]);
+  });
+
+  test("override the health hold", () => {
+    // Main time 1500 s, 450 s held: 1100 s fits only without the hold.
+    const session = pickFrom([
+      { id: "requested", pattern: "squat", seconds: [1055, 1055], priority: 1, source: "requested" },
+      { id: "health", pattern: "hinge", seconds: [755, 755], priority: 5, focus: "health" },
+    ], { minutes: 30 });
+    expect(ids(session)).toEqual(["requested"]);
+  });
+});
+
+test("banned exercises are never picked", () => {
+  const ban = { reason: "hurts" as const, date: "2026-12-01" };
+  const session = pickFrom([
+    { id: "warmup", pattern: "squat", slot: "warmup", seconds: [75, 75], ban },
+    { id: "anchor", pattern: "squat", anchor: true, ban },
+    { id: "rotating", pattern: "hinge", ban },
+    { id: "allowed", pattern: "lunge" },
+  ], { minutes: 60 });
+  expect(ids(session)).toEqual(["allowed"]);
+});
+
+test("a favorite warmup counts double, after the pattern match", () => {
+  const warmup: Partial<Spec> = { slot: "warmup", seconds: [75, 75] };
+  const specs = (matching: Spec["pattern"]): Spec[] => [
+    { id: "main", pattern: matching },
+    { id: "plain", pattern: "hinge", priority: 5, ...warmup },
+    { id: "favorite", pattern: "lunge", favorite: true, ...warmup },
+  ];
+  expect(ids(pickFrom(specs("squat")))).toEqual(["favorite", "main"]);
+  expect(ids(pickFrom(specs("hinge")))).toEqual(["plain", "main"]);
 });
 
 test("warmups and cooldowns match main patterns before score; others fill the rest", () => {

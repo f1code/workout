@@ -9,9 +9,14 @@ import { fixedLength, type Picker, type Schedule, SCHEDULES, simulate } from "./
 const fixture = CycleFile.parse(windsurfCamp);
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 
-const violations = (name: string, schedule: Schedule, picker?: Picker) =>
+const withBans = (...ids: string[]): CycleFile => ({
+  ...fixture,
+  library: fixture.library.map((e) => (ids.includes(e.id) ? { ...e, ban: { reason: null, date: "2027-01-01" } } : e)),
+});
+
+const violations = (name: string, schedule: Schedule, picker?: Picker, file = fixture) =>
   SEEDS.flatMap((seed) =>
-    simulate(fixture, schedule, seed, picker).flatMap((simulated, i) =>
+    simulate(file, schedule, seed, picker).flatMap((simulated, i) =>
       checkSession(simulated).map(({ rule, message }) => ({
         rule,
         text: `${name}, seed ${seed}, session ${i + 1}: ${rule}: ${message}`,
@@ -27,6 +32,11 @@ const ALL = Object.entries({
 describe("tier 1", () => {
   test.each(ALL)("picker holds on %s", (name, schedule) => {
     expect(violations(name, schedule).map((v) => v.text)).toEqual([]);
+  });
+
+  test.each(ALL)("picker holds on %s with an anchor, a rotating exercise and a warmup banned", (name, schedule) => {
+    const file = withBans("pull-up", "suitcase-carry", "open-book");
+    expect(violations(name, schedule, pick, file).map((v) => v.text)).toEqual([]);
   });
 
   test.each(ALL)("same inputs give the same session on %s", (name, schedule) => {
@@ -86,6 +96,13 @@ describe("checkSession", () => {
     session.exercises.map((e, i) => (i === 0 ? { ...e, ...change } : e));
   const anchor = session.exercises.find((e) => e.anchor)!;
   const first = fixture.cycle.prescriptions.find((p) => p.exerciseId === session.exercises[0]!.exerciseId)!;
+  const heavy = session.exercises.find((e) => e.slot === "strength")!;
+  const trainedHeavy = (hoursAgo: number) => ({
+    history: [{
+      startedAt: input.now - hoursAgo * 3_600_000,
+      exercises: [{ exerciseId: heavy.exerciseId, slot: heavy.slot, sets: [heavy.target] }],
+    }],
+  });
   const later = fixture.cycle.prescriptions.find((p) => !p.phases.includes("base"))!;
 
   test("accepts the picker's session", () => expect(rules({})).toEqual([]));
@@ -106,6 +123,8 @@ describe("checkSession", () => {
     ["phase of another position", "phase", () => rules({ phase: "build" })],
     ["exercise of another phase", "prescribed", () => withExercises(mapFirst({ exerciseId: later.exerciseId }))],
     ["exercise without prescription", "prescribed", () => withExercises(mapFirst({ exerciseId: "unknown" }))],
+    ["banned exercise", "banned", () => rules({}, { library: withBans(first.exerciseId).library })],
+    ["pattern trained 35 h ago", "recovery", () => rules({}, trainedHeavy(35))],
     ["no anchor", "anchor-missing", () => withExercises(session.exercises.filter((e) => !e.anchor))],
     ["anchors past half of main time plus one", "anchor-time", () =>
       withExercises(session.exercises.map((e) => ({ ...e, anchor: true })))],
@@ -113,19 +132,33 @@ describe("checkSession", () => {
     expect(broken()).toContain(rule);
   });
 
+  test("a pattern trained 36 h ago is free again", () => expect(rules({}, trainedHeavy(36))).toEqual([]));
+
   describe("small pools", () => {
     const kept = new Set(session.exercises.map((e) => e.exerciseId));
     const pool = { ...fixture.cycle, prescriptions: fixture.cycle.prescriptions.filter((p) => kept.has(p.exerciseId)) };
     const whole = pick({ ...input, cycle: pool, minutes: 120 }).exercises;
 
-    test("waive the fill floor once every exercise runs at full sets", () => {
+    test("waive the fill floor once every main exercise runs at full sets", () => {
       expect(whole).toHaveLength(kept.size);
       expect(withExercises(whole, { cycle: pool, minutes: 120 })).toEqual([]);
       const full = whole.find((e) => e.exerciseId === anchor.exerciseId)!;
       const perSet = (full.estimatedSeconds - 45) / full.sets;
       const short = whole.map((e) => (e.exerciseId === anchor.exerciseId ? { ...e, sets: e.sets - 1, estimatedSeconds: e.estimatedSeconds - perSet } : e));
       expect(withExercises(short, { cycle: pool, minutes: 120 })).toEqual(["fill"]);
-      expect(withExercises(whole.toSpliced(1, 1), { cycle: pool, minutes: 120 })).toContain("fill");
+      const without = (dropped: Exercises[number]) =>
+        withExercises(whole.filter((e) => e !== dropped), { cycle: pool, minutes: 120 });
+      expect(without(full)).toEqual(["fill"]);
+      expect(without(whole.filter((e) => e.slot === "warmup")[1]!)).toEqual([]);
+    });
+
+    test("need no banned or recovering exercise", () => {
+      const strength = pool.prescriptions.filter((p) => p.slot === "strength").map((p) => p.exerciseId);
+      const rest = whole.filter((e) => !strength.includes(e.exerciseId));
+      const lately = { startedAt: input.now, exercises: strength.map((exerciseId) => ({ exerciseId, slot: "strength" as const, sets: [1] })) };
+      expect(withExercises(rest, { cycle: pool, minutes: 120 })).toContain("fill");
+      expect(withExercises(rest, { cycle: pool, minutes: 120, history: [lately] })).toEqual([]);
+      expect(withExercises(rest, { cycle: pool, minutes: 120, library: withBans(...strength).library })).toEqual([]);
     });
 
     test("need no anchor where none fits", () => {

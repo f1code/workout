@@ -3,13 +3,26 @@ import { type Cycle, type Exercise, isMain, type Phase, type Prescription, SLOTS
 
 export const PICKER_VERSION = 1;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const NEVER_DONE_STALENESS = 14;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+// Tunable, PRD §12.
 const ANCHOR_SHARE = 0.5;
+const RECOVERY_MS = 36 * HOUR_MS;
+const HEALTH_SHARE = 0.3;
+const HEALTH_HOLD_MAIN_SECONDS = 25 * 60;
+const FAVORITE_FACTOR = 2;
+const NEVER_DONE_STALENESS = 14;
 const SHORT_MAIN_SECONDS = 15 * 60;
 
-/** `startedAt`: epoch milliseconds. */
-export type HistorySession = { startedAt: number; exercises: LoggedExercise[] };
+/**
+ * `startedAt`: epoch milliseconds.
+ * The log carries `slot`: the current cycle may have moved or dropped the exercise.
+ */
+export type HistorySession = {
+  startedAt: number;
+  exercises: (LoggedExercise & Pick<Prescription, "slot">)[];
+};
 
 export type PickInput = {
   cycle: Cycle;
@@ -46,10 +59,16 @@ type Choice = { p: Prescription; sets: number };
 /** PRD §7. */
 export function pick({ cycle, library, history, cyclePosition, minutes, now, seed }: PickInput): PickedSession {
   const phase = phaseAt(cycle, cyclePosition);
-  const candidates = cycle.prescriptions.filter((p) => p.phases.includes(phase.name));
-
   const byId = new Map(library.map((e) => [e.id, e]));
   const pattern = (p: Prescription) => byId.get(p.exerciseId)!.pattern;
+  const recovering = recoveringPatterns(history, byId, now);
+  const candidates = cycle.prescriptions.filter(
+    (p) =>
+      p.phases.includes(phase.name) &&
+      !byId.get(p.exerciseId)!.ban &&
+      !(isGuarded(p.slot) && recovering.has(pattern(p))),
+  );
+
   const cost = (p: Prescription, sets: number) =>
     estimateSeconds(byId.get(p.exerciseId)!, p, sets, targetOf(p));
   const time = (choices: Choice[]) => choices.reduce((sum, { p, sets }) => sum + cost(p, sets), 0);
@@ -60,7 +79,8 @@ export function pick({ cycle, library, history, cyclePosition, minutes, now, see
   const score = (p: Prescription) => {
     const last = lastDone.get(p.exerciseId);
     const staleness = last === undefined ? NEVER_DONE_STALENESS : Math.max(1, (now - last) / DAY_MS);
-    return p.priority * staleness * (phase.slotWeights[p.slot] ?? 1);
+    const favorite = byId.get(p.exerciseId)!.favorite ? FAVORITE_FACTOR : 1;
+    return p.priority * favorite * staleness * (phase.slotWeights[p.slot] ?? 1);
   };
   const byHash = (a: Prescription, b: Prescription) => hash(seed, a.exerciseId) - hash(seed, b.exerciseId);
   const byScore = (a: Prescription, b: Prescription) => score(b) - score(a) || byHash(a, b);
@@ -83,20 +103,25 @@ export function pick({ cycle, library, history, cyclePosition, minutes, now, see
 
   const rotating: Choice[] = [];
   const pool = candidates.filter((p) => isMain(p) && !p.anchor).sort(byScore);
-  const addRotating = (room: number) => {
+  const goesFirst = (p: Prescription) => p.source === "requested" && !lastDone.has(p.exerciseId);
+  const addRotating = (room: number, healthTarget: number) => {
     for (;;) {
-      const used = [...anchors, ...rotating].map(({ p }) => pattern(p));
-      const uses = (p: Prescription) => used.filter((u) => u === pattern(p)).length;
+      const main = [...anchors, ...rotating];
+      const owed = Math.max(0, healthTarget - time(main.filter(({ p }) => p.focus === "health")));
+      const setsFor = (p: Prescription) =>
+        setsThatFit(p, p.focus === "health" || goesFirst(p) ? room : room - owed);
+      const used = main.map(({ p }) => pattern(p));
+      const uses = (p: Prescription) => (goesFirst(p) ? -1 : used.filter((u) => u === pattern(p)).length);
       const [next] = pool
-        .filter((p) => !rotating.some((r) => r.p === p) && setsThatFit(p, room))
+        .filter((p) => !rotating.some((r) => r.p === p) && setsFor(p))
         .sort((a, b) => uses(a) - uses(b));
       if (!next) return;
-      const sets = setsThatFit(next, room)!;
+      const sets = setsFor(next)!;
       rotating.push({ p: next, sets });
       room -= cost(next, sets);
     }
   };
-  addRotating(mainTime - time(anchors));
+  addRotating(mainTime - time(anchors), mainTime >= HEALTH_HOLD_MAIN_SECONDS ? mainTime * HEALTH_SHARE : 0);
 
   const mainPatterns = new Set([...anchors, ...rotating].map(({ p }) => pattern(p)));
   const fillReserve = (slot: Prescription["slot"], room: number) => {
@@ -114,7 +139,7 @@ export function pick({ cycle, library, history, cyclePosition, minutes, now, see
   const cooldowns = fillReserve("cooldown", cooldownTime);
 
   const leftover = () => budget - time([...warmups, ...anchors, ...rotating, ...cooldowns]);
-  addRotating(leftover());
+  addRotating(leftover(), 0);
   const anchorsWithinCap = () =>
     time(anchors) - Math.max(0, ...anchors.map((a) => time([a]))) <= mainTime * ANCHOR_SHARE;
   for (const choice of [...anchors, ...rotating]) {
@@ -169,6 +194,22 @@ function lastDoneTimes(history: HistorySession[]): Map<string, number> {
     }
   }
   return last;
+}
+
+const isGuarded = (slot: Prescription["slot"]) => slot === "strength" || slot === "power";
+
+function recoveringPatterns(
+  history: HistorySession[],
+  library: Map<string, Exercise>,
+  now: number,
+): Set<Exercise["pattern"]> {
+  return new Set(
+    history
+      .filter(({ startedAt }) => now - startedAt < RECOVERY_MS)
+      .flatMap(({ exercises }) => exercises)
+      .filter(({ slot, sets }) => isGuarded(slot) && sets.length)
+      .map(({ exerciseId }) => library.get(exerciseId)!.pattern),
+  );
 }
 
 /** FNV-1a, then a mixing step: FNV alone barely spreads the last characters. */

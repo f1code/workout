@@ -31,6 +31,6 @@ export function trainedMinutes(logged: (LoggedExercise & Pick<Prescription, "res
 }
 
 /** In minutes. `jumpCredit`: minutes credited by "Jump to next phase". */
-export function cyclePosition(trainedMinutes: number[], jumpCredit: number): number {
-  return trainedMinutes.reduce((a, b) => a + b, jumpCredit);
+export function cyclePosition(sessionMinutes: number[], jumpCredit: number): number {
+  return sessionMinutes.reduce((a, b) => a + b, jumpCredit);
 }

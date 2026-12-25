@@ -11,6 +11,8 @@ export type Rule =
   | "sets"
   | "phase"
   | "prescribed"
+  | "banned"
+  | "recovery"
   | "mislabeled"
   | "anchor-missing"
   | "anchor-time";
@@ -22,14 +24,26 @@ export function checkSession({ input, session }: SimulatedSession): Violation[] 
   const violations: Violation[] = [];
   const report = (rule: Rule, message: string) => violations.push({ rule, message });
 
-  const { cycle, library, minutes } = input;
+  const { cycle, library, history, minutes, now } = input;
+  const exercise = (id: string) => library.find((e) => e.id === id)!;
   const cost = (p: Prescription, sets: number, target: number) =>
-    estimateSeconds(library.find((e) => e.id === p.exerciseId)!, p, sets, target);
+    estimateSeconds(exercise(p.exerciseId), p, sets, target);
   const { exercises, estimatedSeconds } = session;
   const phase = phaseAt(cycle, input.cyclePosition).name;
   const prescribed = new Map(
     cycle.prescriptions.filter((p) => p.phases.includes(phase)).map((p) => [p.exerciseId, p]),
   );
+
+  const heavy = ({ slot }: Pick<Prescription, "slot">) => slot === "strength" || slot === "power";
+  const trainedLately = new Set(
+    history
+      .filter(({ startedAt }) => now - startedAt < 36 * 60 * 60 * 1000)
+      .flatMap(({ exercises: logged }) => logged.filter((e) => heavy(e) && e.sets.length))
+      .map((e) => exercise(e.exerciseId).pattern),
+  );
+  const banned = (p: Prescription) => exercise(p.exerciseId).ban !== null;
+  const recovering = (p: Prescription) => heavy(p) && trainedLately.has(exercise(p.exerciseId).pattern);
+  const allowedMain = [...prescribed.values()].filter((p) => isMain(p) && !banned(p) && !recovering(p));
 
   const budget = minutes * 60;
   const mainTime = budget - Math.max(budget * 0.1, 180) - Math.max(budget * 0.05, 120);
@@ -47,6 +61,8 @@ export function checkSession({ input, session }: SimulatedSession): Violation[] 
       report("prescribed", `${exerciseId} is not prescribed for ${phase}`);
       continue;
     }
+    if (banned(p)) report("banned", `${exerciseId} is banned`);
+    if (recovering(p)) report("recovery", `${exerciseId}: its pattern was trained under 36 h ago`);
     if (sets < p.minSets || sets > p.sets) {
       report("sets", `${exerciseId} has ${sets} sets, outside ${p.minSets}–${p.sets}`);
     }
@@ -59,7 +75,7 @@ export function checkSession({ input, session }: SimulatedSession): Violation[] 
 
   const sum = exercises.reduce((total, e) => total + e.estimatedSeconds, 0);
   if (estimatedSeconds !== sum) report("estimate", `session says ${estimatedSeconds} s, its exercises ${sum} s`);
-  const exhausted = [...prescribed.values()].every((p) => setsById.get(p.exerciseId) === p.sets);
+  const exhausted = allowedMain.every((p) => setsById.get(p.exerciseId) === p.sets);
   if (estimatedSeconds > budget || (estimatedSeconds < budget * 0.85 && !exhausted)) {
     report("fill", `${estimatedSeconds} s is ${((100 * estimatedSeconds) / budget).toFixed(1)}% of ${budget} s`);
   }
@@ -70,7 +86,7 @@ export function checkSession({ input, session }: SimulatedSession): Violation[] 
 
   const anchorTimes = exercises.filter((e) => e.anchor).map((e) => e.estimatedSeconds);
   const fits = (p: Prescription) => cost(p, p.minSets, targetOf(p)) <= mainTime;
-  if (!anchorTimes.length && [...prescribed.values()].some((p) => isMain(p) && p.anchor && fits(p))) {
+  if (!anchorTimes.length && allowedMain.some((p) => p.anchor && fits(p))) {
     report("anchor-missing", "no anchor, though one fits");
   }
   const anchorTime = anchorTimes.reduce((a, b) => a + b, 0);
