@@ -1,0 +1,1465 @@
+{
+  "profile": {
+    "equipment": [
+      {
+        "name": "bands",
+        "note": "Loads are band resistance. Anchor point at chest height.",
+        "loads": [10, 20, 30]
+      },
+      {
+        "name": "dumbbell pair",
+        "note": "Loads are per dumbbell. Shares one set of plates with the single dumbbell, so only one of the two is loaded at a time.",
+        "loads": [2, 4, 6, 8, 10]
+      },
+      {
+        "name": "single dumbbell",
+        "note": "Shares one set of plates with the dumbbell pair.",
+        "loads": [2, 4, 6, 8, 10, 12, 14, 16, 18]
+      },
+      {
+        "name": "mat",
+        "note": null,
+        "loads": []
+      },
+      {
+        "name": "pull-up bar",
+        "note": "High enough for a straight-arm hang.",
+        "loads": []
+      },
+      {
+        "name": "elliptical",
+        "note": null,
+        "loads": []
+      }
+    ],
+    "experience": "intermediate",
+    "age": 45,
+    "limitations": ""
+  },
+  "library": [
+    {
+      "id": "pull-up",
+      "name": "Pull-up",
+      "pattern": "vertical-pull",
+      "measure": "reps",
+      "perSide": false,
+      "equipment": ["pull-up bar"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Hang from the bar, palms facing away, hands just wider than your shoulders. Cross your ankles or keep your legs straight.",
+        "steps": [
+          "Pull your shoulder blades down, away from your ears.",
+          "Drive your elbows toward your ribs until your chin clears the bar.",
+          "Pause for a moment at the top.",
+          "Lower for 2–3 seconds until your arms are straight."
+        ],
+        "cues": [
+          "Chest up toward the bar",
+          "Ribs down, glutes tight",
+          "Same speed on every descent"
+        ],
+        "mistakes": [
+          "Kicking or swinging to get over the bar",
+          "Stopping the descent with bent elbows",
+          "Reaching with the chin while the shoulders shrug"
+        ]
+      },
+      "videoQuery": "strict pull-up technique",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "single-leg-rdl",
+      "name": "Single-leg Romanian deadlift",
+      "pattern": "hinge",
+      "measure": "weight_reps",
+      "perSide": true,
+      "equipment": ["single dumbbell"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Stand on one leg with the knee slightly bent. Hold the dumbbell in the hand opposite the standing leg.",
+        "steps": [
+          "Push your hips back and let the free leg travel straight behind you.",
+          "Lower the dumbbell close to the standing leg until your torso is nearly parallel to the floor or your hamstring stops you.",
+          "Press the standing foot into the floor and bring your hips forward to stand tall.",
+          "Finish all reps, then switch legs."
+        ],
+        "cues": [
+          "Both hip bones point at the floor",
+          "Long line from head to back heel",
+          "Grip the floor with your toes"
+        ],
+        "mistakes": [
+          "Opening the hip toward the ceiling",
+          "Rounding the lower back to reach lower",
+          "Bending the standing knee into a squat"
+        ]
+      },
+      "videoQuery": "single leg romanian deadlift dumbbell contralateral technique",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "goblet-squat",
+      "name": "Goblet squat",
+      "pattern": "squat",
+      "measure": "weight_reps",
+      "perSide": false,
+      "equipment": ["single dumbbell"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Hold the dumbbell upright against your chest, both hands under the top plate. Check that the collars are tight. Stand with feet shoulder-width apart, toes slightly out.",
+        "steps": [
+          "Breathe in and brace your belly.",
+          "Sit down between your hips, knees following your toes.",
+          "Go as deep as you can with heels down and back flat.",
+          "Push the floor away and breathe out as you stand."
+        ],
+        "cues": [
+          "Elbows inside the knees at the bottom",
+          "Weight over the middle of the foot",
+          "Chest tall"
+        ],
+        "mistakes": [
+          "Heels lifting",
+          "Knees caving in",
+          "Letting the dumbbell drift away from the chest"
+        ]
+      },
+      "videoQuery": "dumbbell goblet squat technique",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "push-up",
+      "name": "Push-up",
+      "pattern": "horizontal-push",
+      "measure": "reps",
+      "perSide": false,
+      "equipment": ["mat"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Place your hands on the mat slightly wider than your shoulders, legs straight, body in one line from head to heels.",
+        "steps": [
+          "Squeeze your glutes and brace your belly.",
+          "Lower until your chest is a fist's height from the mat, elbows about 45° from your body.",
+          "Press the mat away until your arms are straight."
+        ],
+        "cues": [
+          "Move the whole body as one piece",
+          "Spread the shoulder blades at the top",
+          "Neck long, eyes on the mat"
+        ],
+        "mistakes": [
+          "Hips sagging or piking",
+          "Elbows flaring straight out to the sides",
+          "Cutting the depth short as you tire; put your hands on a bench or step instead"
+        ]
+      },
+      "videoQuery": "perfect push-up form",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "pallof-press",
+      "name": "Pallof press",
+      "pattern": "anti-rotation",
+      "measure": "weight_reps",
+      "perSide": true,
+      "equipment": ["bands"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Anchor the band at chest height. Stand side-on to the anchor and step away until the band is tight. Hold the band at your breastbone with both hands, feet shoulder-width apart, knees soft.",
+        "steps": [
+          "Brace and square your hips and shoulders to the front.",
+          "Press your hands straight out until your arms are straight.",
+          "Hold for 2 seconds while the band tries to turn you.",
+          "Bring your hands back to your chest with control.",
+          "Finish all reps, then face the other way."
+        ],
+        "cues": [
+          "Hands travel in a straight line from the breastbone",
+          "Breathe out as you press",
+          "Hips stay still"
+        ],
+        "mistakes": [
+          "Letting the torso turn toward the anchor",
+          "Leaning away from the band",
+          "Shrugging the shoulders"
+        ]
+      },
+      "videoQuery": "pallof press resistance band technique",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "dumbbell-swing",
+      "name": "Dumbbell swing",
+      "pattern": "hinge",
+      "measure": "weight_reps",
+      "perSide": false,
+      "equipment": ["single dumbbell"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Stand with feet slightly wider than your shoulders, clear space in front of you. Check that the collars are tight. Hold one end of the dumbbell, or its handle, firmly with both hands.",
+        "steps": [
+          "Push your hips back and let the dumbbell pass between your thighs, back flat.",
+          "Snap your hips forward and stand tall; the dumbbell floats to chest height.",
+          "Let it fall, and push your hips back only when your arms touch your ribs.",
+          "After the last rep, let it slow down between your legs and set it on the floor."
+        ],
+        "cues": [
+          "The hips throw, the arms guide",
+          "Glutes tight at the top",
+          "Dumbbell passes above the knees"
+        ],
+        "mistakes": [
+          "Squatting the weight up",
+          "Lifting with the shoulders",
+          "Leaning back at the top"
+        ]
+      },
+      "videoQuery": "two hand dumbbell swing hip hinge technique",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "explosive-band-row",
+      "name": "Explosive band row",
+      "pattern": "horizontal-pull",
+      "measure": "weight_reps",
+      "perSide": false,
+      "equipment": ["bands"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Anchor the band at chest height. Face the anchor and hold the band with both hands, arms straight, band tight. Bend your knees slightly and sit your hips back.",
+        "steps": [
+          "Brace so your torso stays still.",
+          "Pull your hands to your lower ribs as fast as you can.",
+          "Stop for a moment with your shoulder blades together.",
+          "Return over 2 seconds until your arms are straight."
+        ],
+        "cues": [
+          "Fast in, slow out",
+          "Elbows brush your sides",
+          "Heels heavy, as if you sheet in against a gust"
+        ],
+        "mistakes": [
+          "Rocking the torso back to start the pull",
+          "Letting the band snap your arms forward",
+          "Continuing once the pull slows down"
+        ]
+      },
+      "videoQuery": "explosive resistance band row standing",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "band-power-rotation",
+      "name": "Band power rotation",
+      "pattern": "rotation",
+      "measure": "weight_reps",
+      "perSide": true,
+      "equipment": ["bands"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Anchor the band at chest height. Stand side-on to the anchor, feet wider than your shoulders, band tight. Hold it with both hands in front of your chest, arms almost straight.",
+        "steps": [
+          "Turn your hips and chest toward the anchor and load the near leg.",
+          "Drive off that leg and turn hips, then chest, away from the anchor as fast as you can.",
+          "Stop with your hands in front of the far shoulder.",
+          "Return over 2 seconds.",
+          "Finish all reps, then face the other way."
+        ],
+        "cues": [
+          "Hips lead, arms follow",
+          "Let the near heel lift and turn",
+          "Stop the turn sharply"
+        ],
+        "mistakes": [
+          "Pulling with the arms alone",
+          "Twisting the lower back while the hips stay fixed",
+          "Standing so close that the band goes slack"
+        ]
+      },
+      "videoQuery": "resistance band explosive rotation standing rotational power",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "one-arm-row",
+      "name": "One-arm dumbbell row",
+      "pattern": "horizontal-pull",
+      "measure": "weight_reps",
+      "perSide": true,
+      "equipment": ["single dumbbell"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Put one hand on a sturdy chair or bench. Step back, hinge until your torso is nearly parallel to the floor, and hold the dumbbell in the other hand with the arm straight.",
+        "steps": [
+          "Brace and keep your back flat.",
+          "Pull the dumbbell toward your hip.",
+          "Pause with the elbow just past your ribs.",
+          "Lower for 2 seconds until your arm is straight.",
+          "Finish all reps, then switch sides."
+        ],
+        "cues": [
+          "Elbow to the back pocket",
+          "Shoulders level",
+          "Let the shoulder blade reach at the bottom"
+        ],
+        "mistakes": [
+          "Twisting the torso to lift the weight",
+          "Pulling straight up to the armpit",
+          "Rounding the back"
+        ]
+      },
+      "videoQuery": "one arm dumbbell row proper form",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "half-kneeling-press",
+      "name": "Half-kneeling dumbbell press",
+      "pattern": "vertical-push",
+      "measure": "weight_reps",
+      "perSide": true,
+      "equipment": ["single dumbbell"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Kneel on one knee, other foot flat in front. Hold the dumbbell at shoulder height on the side of the kneeling leg, palm facing in. Fold a towel under the knee if the floor is hard.",
+        "steps": [
+          "Squeeze the glute of the kneeling leg and brace.",
+          "Press the dumbbell up until your arm is straight beside your ear.",
+          "Lower with control to your shoulder.",
+          "Finish all reps, then switch arm and leg."
+        ],
+        "cues": [
+          "Ribs down",
+          "Forearm vertical",
+          "Move your head slightly back, then through"
+        ],
+        "mistakes": [
+          "Arching the lower back",
+          "Leaning to the side",
+          "Pressing forward instead of up"
+        ]
+      },
+      "videoQuery": "half kneeling single arm dumbbell press",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "reverse-lunge",
+      "name": "Dumbbell reverse lunge",
+      "pattern": "lunge",
+      "measure": "weight_reps",
+      "perSide": true,
+      "equipment": ["dumbbell pair"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Stand tall with a dumbbell in each hand, arms at your sides, feet hip-width apart.",
+        "steps": [
+          "Step one foot back and land on the ball of the foot.",
+          "Lower until the back knee almost touches the floor.",
+          "Push through the front foot and bring the back leg forward to stand.",
+          "Finish all reps with the same front leg, then switch."
+        ],
+        "cues": [
+          "Front foot flat",
+          "Feet on two rails, hip-width apart",
+          "Slight forward lean, back flat"
+        ],
+        "mistakes": [
+          "Pushing off the back foot",
+          "Front knee caving in",
+          "Stepping so short that the front heel lifts"
+        ]
+      },
+      "videoQuery": "dumbbell reverse lunge technique",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "face-pull",
+      "name": "Band face pull",
+      "pattern": "horizontal-pull",
+      "measure": "weight_reps",
+      "perSide": false,
+      "equipment": ["bands"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Anchor the band at chest height. Face the anchor and hold the band with both hands, thumbs toward you, arms straight. Step back until the band is tight.",
+        "steps": [
+          "Pull the band toward your forehead and spread your hands apart.",
+          "Turn your knuckles toward the ceiling as your elbows reach shoulder height.",
+          "Hold for 1 second.",
+          "Return slowly until your arms are straight."
+        ],
+        "cues": [
+          "Finish with thumbs pointing behind you",
+          "Shoulders away from ears",
+          "Ribs down"
+        ],
+        "mistakes": [
+          "Using a band so heavy that you lean back",
+          "Elbows dropping below the shoulders",
+          "Pushing the head forward to meet the band"
+        ]
+      },
+      "videoQuery": "resistance band face pull external rotation",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "dead-hang",
+      "name": "Dead hang",
+      "pattern": "vertical-pull",
+      "measure": "duration",
+      "perSide": false,
+      "equipment": ["pull-up bar"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Grip the bar with palms facing away, hands shoulder-width apart. Step off a chair so you need no jump.",
+        "steps": [
+          "Hang with straight arms and feet off the floor.",
+          "Draw your shoulders slightly away from your ears.",
+          "Breathe slowly and hold for the set time.",
+          "Step back onto the chair before your grip fails."
+        ],
+        "cues": [
+          "Wrap the thumbs around the bar",
+          "Hook the bar with your fingers, as you would hold a boom",
+          "Legs quiet"
+        ],
+        "mistakes": [
+          "Sinking into loose shoulders",
+          "Holding your breath",
+          "Dropping to the floor when the grip gives out"
+        ]
+      },
+      "videoQuery": "dead hang grip endurance active shoulders",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "suitcase-carry",
+      "name": "Suitcase carry",
+      "pattern": "carry",
+      "measure": "duration",
+      "perSide": true,
+      "equipment": ["single dumbbell"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Clear a walking path. Put the dumbbell beside one foot. Use the heaviest one you can carry upright for the whole time.",
+        "steps": [
+          "Hinge and bend your knees to pick up the dumbbell.",
+          "Stand tall with level shoulders.",
+          "Walk with short, steady steps for the set time, turning at the end of the path.",
+          "Put it down with a flat back, then switch hands."
+        ],
+        "cues": [
+          "Walk as if both hands held the same weight",
+          "Crush the handle",
+          "Ribs over hips"
+        ],
+        "mistakes": [
+          "Leaning away from the weight",
+          "Resting the dumbbell against the thigh",
+          "Rushing the turns"
+        ]
+      },
+      "videoQuery": "suitcase carry dumbbell technique",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "plank",
+      "name": "Forearm plank",
+      "pattern": "anti-extension",
+      "measure": "duration",
+      "perSide": false,
+      "equipment": ["mat"],
+      "harderVariant": "hollow-hold",
+      "howTo": {
+        "setup": "Lie face down on the mat, elbows under your shoulders, forearms parallel, toes tucked.",
+        "steps": [
+          "Lift your hips until your body forms one line from head to heels.",
+          "Squeeze your glutes and pull your ribs toward your hips.",
+          "Breathe steadily and hold for the set time."
+        ],
+        "cues": [
+          "Push the mat away with your forearms",
+          "Pull elbows and toes toward each other",
+          "Eyes on the mat"
+        ],
+        "mistakes": [
+          "Hips sagging, felt in the lower back",
+          "Hips too high",
+          "Holding your breath"
+        ]
+      },
+      "videoQuery": "forearm plank proper form",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "hollow-hold",
+      "name": "Hollow hold",
+      "pattern": "anti-extension",
+      "measure": "duration",
+      "perSide": false,
+      "equipment": ["mat"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Lie on your back on the mat, knees bent, arms by your sides.",
+        "steps": [
+          "Press your lower back into the mat.",
+          "Lift your head and shoulders, then reach your arms overhead.",
+          "Straighten your legs and lower them as far as your back stays flat.",
+          "Hold for the set time with short breaths."
+        ],
+        "cues": [
+          "Lower back glued to the mat",
+          "Reach long through fingers and toes",
+          "Bend the knees to make it easier"
+        ],
+        "mistakes": [
+          "Lower back lifting off the mat",
+          "Pulling the chin onto the chest",
+          "Lowering the legs further than you can control"
+        ]
+      },
+      "videoQuery": "hollow body hold progression",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "band-woodchop",
+      "name": "Band woodchop",
+      "pattern": "rotation",
+      "measure": "weight_reps",
+      "perSide": true,
+      "equipment": ["bands"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Anchor the band at chest height. Stand side-on to the anchor, feet wider than your shoulders. Hold the band with both hands at chest height on the anchor side, band tight.",
+        "steps": [
+          "Brace with long arms.",
+          "Pull the band down and across your body to the outside of the far hip.",
+          "Let your hips and the near foot turn with your chest.",
+          "Return slowly along the same path.",
+          "Finish all reps, then face the other way."
+        ],
+        "cues": [
+          "Take 1 second across, 2 seconds back",
+          "Navel follows the hands",
+          "Shift your weight to the far leg"
+        ],
+        "mistakes": [
+          "Bending the elbows and pulling with the arms",
+          "Rounding the back at the bottom",
+          "Letting the band pull you back"
+        ]
+      },
+      "videoQuery": "resistance band woodchop high to low",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "steady-elliptical",
+      "name": "Steady elliptical",
+      "pattern": "locomotion",
+      "measure": "duration",
+      "perSide": false,
+      "equipment": ["elliptical"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Step on, hold the moving handles and choose a resistance you can keep for the whole time.",
+        "steps": [
+          "Build up to your pace over the first minute.",
+          "Hold a pace at which you can still speak in full sentences.",
+          "Push and pull the handles as well as driving with your legs.",
+          "Ease off over the last minute."
+        ],
+        "cues": [
+          "Stand tall",
+          "Whole foot on the pedal",
+          "Slow down if you lose your breath"
+        ],
+        "mistakes": [
+          "Starting too fast",
+          "Leaning on the handles",
+          "Setting so little resistance that the pedals carry you"
+        ]
+      },
+      "videoQuery": "elliptical zone 2 steady state proper form",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "elliptical-intervals",
+      "name": "Elliptical intervals",
+      "pattern": "locomotion",
+      "measure": "duration",
+      "perSide": false,
+      "equipment": ["elliptical"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Step on and pedal easily for a minute if you are not warm yet. Find a resistance that makes 60 seconds hard.",
+        "steps": [
+          "Raise the resistance and drive hard for the set time.",
+          "Work at an effort of about 8 out of 10, with only a few words possible.",
+          "Pedal very lightly through the rest period.",
+          "Repeat, aiming for the same pace in every interval."
+        ],
+        "cues": [
+          "Pull the handles hard, as when pumping a sail",
+          "Drive through the whole foot",
+          "First interval no faster than the last"
+        ],
+        "mistakes": [
+          "Sprinting the first interval and fading",
+          "Stopping dead during the rest",
+          "Bouncing at a low resistance"
+        ]
+      },
+      "videoQuery": "elliptical interval training workout form",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "wall-sit",
+      "name": "Wall sit",
+      "pattern": "squat",
+      "measure": "duration",
+      "perSide": false,
+      "equipment": [],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Stand with your back against a smooth wall, on a floor where your shoes grip. Put your feet hip-width apart, about two foot-lengths from the wall.",
+        "steps": [
+          "Slide down until your thighs are parallel to the floor, or higher if your knees complain.",
+          "Press your lower back into the wall.",
+          "Breathe steadily and hold for the set time.",
+          "Slide up the wall to finish."
+        ],
+        "cues": [
+          "Knees above ankles",
+          "Weight in the heels",
+          "Arms hanging or crossed, off the thighs"
+        ],
+        "mistakes": [
+          "Hands pushing on the thighs",
+          "Knees ahead of the toes",
+          "Holding your breath"
+        ]
+      },
+      "videoQuery": "wall sit proper form",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "easy-elliptical",
+      "name": "Easy elliptical",
+      "pattern": "locomotion",
+      "measure": "duration",
+      "perSide": false,
+      "equipment": ["elliptical"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Step on, set a low resistance and hold the moving handles.",
+        "steps": [
+          "Pedal slowly for the first 30 seconds.",
+          "Speed up a little until you breathe deeper and feel warm.",
+          "Use the full range of the handles to loosen your shoulders."
+        ],
+        "cues": ["Easy enough to chat", "Loose shoulders, tall chest"],
+        "mistakes": [
+          "Turning the warmup into a workout",
+          "Holding the fixed handles, so the arms stay cold"
+        ]
+      },
+      "videoQuery": "elliptical warm up beginner form",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "bodyweight-good-morning",
+      "name": "Bodyweight good morning",
+      "pattern": "hinge",
+      "measure": "reps",
+      "perSide": false,
+      "equipment": [],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Stand with feet hip-width apart, knees soft, fingertips at your temples.",
+        "steps": [
+          "Push your hips straight back and let your chest come forward.",
+          "Stop when you feel your hamstrings stretch, back still flat.",
+          "Bring your hips forward to stand tall and squeeze your glutes."
+        ],
+        "cues": [
+          "Reach back with your hips to touch a wall",
+          "Long spine",
+          "Take 2 seconds down"
+        ],
+        "mistakes": ["Rounding the back", "Bending the knees into a squat"]
+      },
+      "videoQuery": "bodyweight good morning hip hinge warm up",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "prying-squat",
+      "name": "Prying squat",
+      "pattern": "squat",
+      "measure": "duration",
+      "perSide": false,
+      "equipment": [],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Stand with feet slightly wider than your shoulders, toes out. Hold a door frame if your balance needs it.",
+        "steps": [
+          "Lower into the deepest squat you can hold with heels down.",
+          "Put your palms together and your elbows inside your knees.",
+          "Shift your weight from side to side and press the knees gently outward.",
+          "Keep moving for the set time, then stand up."
+        ],
+        "cues": [
+          "Heels down",
+          "Grow tall through the chest",
+          "Breathe out into each shift"
+        ],
+        "mistakes": [
+          "Forcing depth through knee pain",
+          "Collapsing the chest onto the thighs"
+        ]
+      },
+      "videoQuery": "prying squat bodyweight mobility",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "scapular-pull-up",
+      "name": "Scapular pull-up",
+      "pattern": "vertical-pull",
+      "measure": "reps",
+      "perSide": false,
+      "equipment": ["pull-up bar"],
+      "harderVariant": "pull-up",
+      "howTo": {
+        "setup": "Step off a chair into a hang, palms facing away, hands shoulder-width apart, arms straight.",
+        "steps": [
+          "Let your shoulders rise toward your ears.",
+          "With straight arms, pull your shoulder blades down and together; your body rises a few centimetres.",
+          "Hold for 1 second.",
+          "Lower slowly to the hang."
+        ],
+        "cues": [
+          "Elbows locked",
+          "Small movement, long neck",
+          "Keep a foot on the chair to take off weight"
+        ],
+        "mistakes": [
+          "Bending the elbows into a pull-up",
+          "Swinging",
+          "Dropping fast into loose shoulders"
+        ]
+      },
+      "videoQuery": "scapular pull-up technique",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "inchworm",
+      "name": "Inchworm",
+      "pattern": "horizontal-push",
+      "measure": "reps",
+      "perSide": false,
+      "equipment": ["mat"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Stand at one end of the mat, feet hip-width apart.",
+        "steps": [
+          "Fold forward and put your hands on the floor, knees bent as much as you need.",
+          "Walk your hands out to a push-up position.",
+          "Hold for 1 second with glutes and belly tight.",
+          "Walk your hands back to your feet and roll up to stand."
+        ],
+        "cues": [
+          "Small hand steps",
+          "Hips still while the hands walk",
+          "Push the floor away in the plank"
+        ],
+        "mistakes": ["Hips sagging in the plank", "Forcing the knees straight"]
+      },
+      "videoQuery": "inchworm exercise warm up",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "open-book",
+      "name": "Open book",
+      "pattern": "rotation",
+      "measure": "reps",
+      "perSide": true,
+      "equipment": ["mat"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Lie on your side on the mat, hips and knees bent to 90°, knees stacked. Stretch both arms in front of you, palms together. Rest your head on a folded towel.",
+        "steps": [
+          "Lift the top arm and open it across to the other side.",
+          "Follow the hand with your eyes and let your chest turn.",
+          "Breathe out at the end of the range.",
+          "Bring the arm back.",
+          "Finish all reps, then lie on the other side."
+        ],
+        "cues": [
+          "Knees stay together on the mat",
+          "Turn from the upper back",
+          "Let the breath open the chest"
+        ],
+        "mistakes": [
+          "Top knee sliding back",
+          "Forcing the shoulder to the floor"
+        ]
+      },
+      "videoQuery": "open book thoracic rotation stretch",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "hip-flexor-stretch",
+      "name": "Half-kneeling hip flexor stretch",
+      "pattern": "lunge",
+      "measure": "duration",
+      "perSide": true,
+      "equipment": ["mat"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Kneel on one knee on the mat, other foot flat in front, both knees at about 90°.",
+        "steps": [
+          "Squeeze the glute of the kneeling leg and tuck your pelvis under.",
+          "Shift your hips slightly forward until the front of the hip stretches.",
+          "Hold and breathe slowly for the set time, then switch legs."
+        ],
+        "cues": [
+          "Tuck first, then shift",
+          "Tall torso",
+          "Reach up with the arm on the kneeling side for more stretch"
+        ],
+        "mistakes": [
+          "Arching the lower back to get further",
+          "Pushing the front knee far past the toes"
+        ]
+      },
+      "videoQuery": "half kneeling hip flexor stretch posterior pelvic tilt",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "childs-pose-reach",
+      "name": "Child's pose with reach",
+      "pattern": "vertical-pull",
+      "measure": "duration",
+      "perSide": false,
+      "equipment": ["mat"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Kneel on the mat, big toes together, knees wide.",
+        "steps": [
+          "Sit back toward your heels and walk your hands forward.",
+          "Rest your forehead on the mat and sink your chest.",
+          "Walk both hands to the left for a third of the time, then to the right, then back to the middle.",
+          "Breathe slowly into your sides."
+        ],
+        "cues": [
+          "Hips stay heavy",
+          "Long arms, soft neck",
+          "Breathe out longer than you breathe in"
+        ],
+        "mistakes": [
+          "Lifting the hips to reach further",
+          "Forcing the knees when they pinch; put a folded towel behind them"
+        ]
+      },
+      "videoQuery": "child's pose lat stretch side reach",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "band-hamstring-stretch",
+      "name": "Lying band hamstring stretch",
+      "pattern": "hinge",
+      "measure": "duration",
+      "perSide": true,
+      "equipment": ["bands", "mat"],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Lie on your back on the mat. Loop the lightest band around the middle of one foot and hold both ends firmly.",
+        "steps": [
+          "Raise the leg with the knee almost straight until the back of the thigh stretches.",
+          "Keep the other leg long on the mat, or bend it if your back lifts.",
+          "Hold and breathe slowly for the set time, then switch legs."
+        ],
+        "cues": [
+          "Shoulders relaxed on the mat",
+          "Both hips down",
+          "Draw the leg a little closer as you breathe out"
+        ],
+        "mistakes": [
+          "Pulling into pain behind the knee",
+          "Placing the band near the toes, where it can slip off"
+        ]
+      },
+      "videoQuery": "lying hamstring stretch with resistance band",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    },
+    {
+      "id": "forearm-stretch",
+      "name": "Forearm stretch",
+      "pattern": "carry",
+      "measure": "duration",
+      "perSide": true,
+      "equipment": [],
+      "harderVariant": null,
+      "howTo": {
+        "setup": "Stand or sit tall. Stretch one arm in front of you at shoulder height, elbow straight.",
+        "steps": [
+          "Turn the palm up and use the other hand to draw the fingers gently down and back.",
+          "Halfway through, turn the palm down and draw the back of the hand toward you.",
+          "Breathe slowly, then switch arms."
+        ],
+        "cues": ["Straight elbow", "Gentle pull, no pain", "Shoulder down"],
+        "mistakes": [
+          "Yanking the fingers",
+          "Bending the elbow, which removes the stretch"
+        ]
+      },
+      "videoQuery": "forearm flexor extensor stretch grip",
+      "videoUrl": null,
+      "favorite": false,
+      "ban": null
+    }
+  ],
+  "cycle": {
+    "goal": "Prepare for a windsurf camp",
+    "minutesPerWeek": 135,
+    "totalMinutes": 1620,
+    "phases": [
+      {
+        "name": "base",
+        "slotWeights": {
+          "power": 1,
+          "strength": 3,
+          "accessory": 2,
+          "core": 2,
+          "conditioning": 2
+        }
+      },
+      {
+        "name": "build",
+        "slotWeights": {
+          "power": 2,
+          "strength": 3,
+          "accessory": 2,
+          "core": 2,
+          "conditioning": 2
+        }
+      },
+      {
+        "name": "peak",
+        "slotWeights": {
+          "power": 3,
+          "strength": 1,
+          "accessory": 2,
+          "core": 2,
+          "conditioning": 3
+        }
+      }
+    ],
+    "prescriptions": [
+      {
+        "exerciseId": "pull-up",
+        "slot": "strength",
+        "focus": "goal",
+        "anchor": true,
+        "anchorByUser": false,
+        "priority": 5,
+        "phases": ["base", "build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "reps": [3, 8],
+        "restSec": 120,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "single-leg-rdl",
+        "slot": "strength",
+        "focus": "goal",
+        "anchor": true,
+        "anchorByUser": false,
+        "priority": 5,
+        "phases": ["base", "build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "reps": [8, 12],
+        "restSec": 60,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "goblet-squat",
+        "slot": "strength",
+        "focus": "health",
+        "anchor": true,
+        "anchorByUser": false,
+        "priority": 4,
+        "phases": ["base", "build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "reps": [8, 15],
+        "restSec": 90,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "push-up",
+        "slot": "strength",
+        "focus": "health",
+        "anchor": true,
+        "anchorByUser": false,
+        "priority": 4,
+        "phases": ["base", "build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "reps": [10, 20],
+        "restSec": 90,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "pallof-press",
+        "slot": "core",
+        "focus": "goal",
+        "anchor": true,
+        "anchorByUser": false,
+        "priority": 4,
+        "phases": ["base", "build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "reps": [8, 12],
+        "restSec": 45,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "dumbbell-swing",
+        "slot": "power",
+        "focus": "goal",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 4,
+        "phases": ["base", "build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "reps": [10, 15],
+        "restSec": 60,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "explosive-band-row",
+        "slot": "power",
+        "focus": "goal",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 4,
+        "phases": ["build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "reps": [8, 12],
+        "restSec": 60,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "band-power-rotation",
+        "slot": "power",
+        "focus": "goal",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 5,
+        "phases": ["build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "reps": [6, 10],
+        "restSec": 60,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "one-arm-row",
+        "slot": "strength",
+        "focus": "goal",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 4,
+        "phases": ["base", "build"],
+        "sets": 3,
+        "minSets": 2,
+        "reps": [8, 12],
+        "restSec": 60,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "half-kneeling-press",
+        "slot": "strength",
+        "focus": "health",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["base", "build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "reps": [6, 12],
+        "restSec": 60,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "reverse-lunge",
+        "slot": "strength",
+        "focus": "health",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["base", "build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "reps": [8, 12],
+        "restSec": 60,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "face-pull",
+        "slot": "accessory",
+        "focus": "health",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["base", "build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "reps": [12, 20],
+        "restSec": 45,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "dead-hang",
+        "slot": "accessory",
+        "focus": "goal",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 5,
+        "phases": ["base", "build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "seconds": [30, 60],
+        "restSec": 60,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "suitcase-carry",
+        "slot": "accessory",
+        "focus": "goal",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 4,
+        "phases": ["base", "build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "seconds": [30, 60],
+        "restSec": 45,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "plank",
+        "slot": "core",
+        "focus": "health",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 2,
+        "phases": ["base", "build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "seconds": [30, 60],
+        "restSec": 45,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "hollow-hold",
+        "slot": "core",
+        "focus": "goal",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "seconds": [20, 40],
+        "restSec": 45,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "band-woodchop",
+        "slot": "core",
+        "focus": "goal",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["base", "build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "reps": [10, 15],
+        "restSec": 45,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "steady-elliptical",
+        "slot": "conditioning",
+        "focus": "health",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["base", "build"],
+        "sets": 1,
+        "minSets": 1,
+        "seconds": [600, 1200],
+        "restSec": 0,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "elliptical-intervals",
+        "slot": "conditioning",
+        "focus": "goal",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 5,
+        "phases": ["build", "peak"],
+        "sets": 8,
+        "minSets": 4,
+        "seconds": [30, 60],
+        "restSec": 60,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "wall-sit",
+        "slot": "conditioning",
+        "focus": "goal",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 2,
+        "phases": ["base", "build", "peak"],
+        "sets": 3,
+        "minSets": 2,
+        "seconds": [45, 90],
+        "restSec": 60,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "easy-elliptical",
+        "slot": "warmup",
+        "focus": "health",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["base", "build", "peak"],
+        "sets": 1,
+        "minSets": 1,
+        "seconds": [90, 120],
+        "restSec": 0,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "bodyweight-good-morning",
+        "slot": "warmup",
+        "focus": "health",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["base", "build", "peak"],
+        "sets": 2,
+        "minSets": 1,
+        "reps": [10, 15],
+        "restSec": 15,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "prying-squat",
+        "slot": "warmup",
+        "focus": "health",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["base", "build", "peak"],
+        "sets": 2,
+        "minSets": 1,
+        "seconds": [20, 40],
+        "restSec": 15,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "scapular-pull-up",
+        "slot": "warmup",
+        "focus": "goal",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["base", "build", "peak"],
+        "sets": 2,
+        "minSets": 1,
+        "reps": [5, 10],
+        "restSec": 30,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "inchworm",
+        "slot": "warmup",
+        "focus": "health",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["base", "build", "peak"],
+        "sets": 2,
+        "minSets": 1,
+        "reps": [4, 8],
+        "restSec": 15,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "open-book",
+        "slot": "warmup",
+        "focus": "health",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["base", "build", "peak"],
+        "sets": 2,
+        "minSets": 1,
+        "reps": [5, 8],
+        "restSec": 0,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "hip-flexor-stretch",
+        "slot": "cooldown",
+        "focus": "health",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["base", "build", "peak"],
+        "sets": 2,
+        "minSets": 1,
+        "seconds": [20, 35],
+        "restSec": 0,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "childs-pose-reach",
+        "slot": "cooldown",
+        "focus": "goal",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["base", "build", "peak"],
+        "sets": 2,
+        "minSets": 1,
+        "seconds": [45, 75],
+        "restSec": 0,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "band-hamstring-stretch",
+        "slot": "cooldown",
+        "focus": "health",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["base", "build", "peak"],
+        "sets": 2,
+        "minSets": 1,
+        "seconds": [20, 35],
+        "restSec": 0,
+        "source": "generated",
+        "replaces": null
+      },
+      {
+        "exerciseId": "forearm-stretch",
+        "slot": "cooldown",
+        "focus": "goal",
+        "anchor": false,
+        "anchorByUser": false,
+        "priority": 3,
+        "phases": ["base", "build", "peak"],
+        "sets": 2,
+        "minSets": 1,
+        "seconds": [20, 35],
+        "restSec": 0,
+        "source": "generated",
+        "replaces": null
+      }
+    ]
+  }
+}
