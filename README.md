@@ -5,6 +5,7 @@ Needs Node 26 (`.node-version`).
 ```bash
 npm ci
 npm test
+npm run harness # simulated cycles only; npm test includes them
 npm run typecheck
 npm run build   # writes dist/
 npm start       # serves dist/ on PORT, default 8080

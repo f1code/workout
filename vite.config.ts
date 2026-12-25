@@ -33,5 +33,5 @@ export default defineConfig({
   root: "web",
   plugins: [react(), serviceWorker()],
   build: { outDir: "../dist", emptyOutDir: true },
-  test: { root: ".", include: ["{core,server,web}/**/*.test.ts"] },
+  test: { root: ".", include: ["{core,harness,server,web}/**/*.test.ts"] },
 });
