@@ -1,5 +1,5 @@
 import { estimateSeconds } from "./estimate.ts";
-import { type CycleFile, Exercise, PATTERNS, type Prescription, SLOTS } from "./schema.ts";
+import { type CycleFile, Exercise, isMain, PATTERNS, type Prescription, SLOTS } from "./schema.ts";
 
 export type Rule =
   | "coverage"
@@ -40,8 +40,6 @@ export function lint(file: CycleFile, before?: Exercise[]): Finding[] {
   if (before) lintChanges(file, byId, old, added, report);
   return findings;
 }
-
-const isMain = (p: Prescription) => p.slot !== "warmup" && p.slot !== "cooldown";
 
 function lintPhases({ cycle }: CycleFile, byId: ById, report: Report) {
   for (const { name } of cycle.phases) {

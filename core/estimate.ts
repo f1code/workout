@@ -13,3 +13,24 @@ export function estimateSeconds(
   const work = target * (measure === "duration" ? 1 : SECONDS_PER_REP) * (perSide ? 2 : 1);
   return sets * (work + restSec) + SETUP_SECONDS;
 }
+
+/** `sets`: actual reps or seconds of each logged set. */
+export type LoggedExercise = { exerciseId: string; sets: number[] };
+
+/** The log carries `restSec`: a revision may have dropped the prescription since. */
+export function trainedMinutes(logged: (LoggedExercise & Pick<Prescription, "restSec">)[], library: Exercise[]): number {
+  let seconds = 0;
+  for (const { exerciseId, restSec, sets } of logged) {
+    if (!sets.length) continue;
+    const exercise = library.find((e) => e.id === exerciseId)!;
+    // The estimate is linear in the target, so the mean stands in for uneven sets.
+    const mean = sets.reduce((a, b) => a + b) / sets.length;
+    seconds += estimateSeconds(exercise, { restSec }, sets.length, mean);
+  }
+  return seconds / 60;
+}
+
+/** In minutes. `jumpCredit`: minutes credited by "Jump to next phase". */
+export function cyclePosition(trainedMinutes: number[], jumpCredit: number): number {
+  return trainedMinutes.reduce((a, b) => a + b, jumpCredit);
+}
