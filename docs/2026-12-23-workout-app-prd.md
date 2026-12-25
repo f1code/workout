@@ -365,9 +365,9 @@ Fixture dumbbells: 2 handles, plates 8 × 1 kg + 4 × 2 kg, 20 kg in all; handle
 
 ## Appendix A. Stack
 
-Decided 2026-12-25; see `docs/adr/`. M0 and M1 need no server; M2 runs on the dev middleware; the server ships with M3.
+Decided 2026-12-25; see `docs/adr/`. Hosting (image, Dokku app) ships with the MVP: a phone installs the app only from HTTPS, and a later change of origin would strand its local data. Sign-in and sync follow the MVP; M2 runs on the dev middleware until LLM jobs land on the server.
 
-- Frontend: Vite + Preact + TypeScript, hand-written service worker, IndexedDB.
+- Frontend: Vite + React + TypeScript, hand-written service worker, IndexedDB. React over Preact: the service worker caches the bundle, so the size gain is one load per device; React matches GradeBee and keeps Clerk's SDK open for invited users.
 - `core/` (picker, schema, lint, progression, prompt builder): pure TypeScript, `now` passed in. Erasable syntax only (`erasableSyntaxOnly`, imports carry `.ts`): browser, harness and server run one copy, unbuilt on the server.
 - Server: Node 26 LTS running `.ts` directly. `node:http`, no framework. `node:sqlite` (release candidate in 26; fallback `better-sqlite3`). Routes: static files, sign-in, sync, LLM operations.
 - Host: GradeBee's VPS, as a second Dokku app `workout` at `workout.f1code.com`, laid out as GradeBee (`docs/deployment.md` there). Server-level setup is done: Dokku, Let's Encrypt plugin, GHCR login, AWS CLI, backup bucket. Dokku nginx handles TLS and gzip.
