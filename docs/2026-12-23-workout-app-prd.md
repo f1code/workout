@@ -109,7 +109,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 - W1 M Star on any exercise (session menu, cycle review, finish screen): on or off, offline too.
 - W2 M The mark sits on the library exercise and outlives cycles.
-- W3 M A favorite doubles a rotating exercise's score (§7). Phase, recovery guard, health hold and one-per-pattern still apply. A favorite stays rotating until the user makes it an anchor (V2).
+- W3 M A favorite doubles the score of a rotating exercise, warmup or cooldown (§7); which anchors get picked stays the same. Phase, recovery guard, health hold and one-per-pattern still apply. A favorite stays rotating until the user makes it an anchor (V2).
 - W4 M `priority` belongs to AI; the user steers with favorites.
 
 ### 6.7 Home
@@ -218,12 +218,12 @@ Starting point; the harness tunes the parameters (§12).
 1. Phase: the third of the cycle total that holds the cycle position; past the total, the last.
 2. Candidates: exercises prescribed for the current phase and unbanned.
 3. Reserve warmup (10%, min 3 min) and cooldown (5%, min 2 min) from minutes. The rest is main time.
-4. Recovery guard: a pattern trained in a strength or power slot under 36 h ago leaves those slots.
+4. Recovery guard: a pattern trained in a strength or power slot under 36 h ago leaves those slots. The 36 h run from the start of that session. Only exercises with a logged set count, in the slot the log names.
 5. Pass 1, anchors: take anchors by days since last done, longest first, skipping those the guard blocks, until anchor time passes half the main time. The anchor that crosses the half stays. At least one where it fits. Under 15 min of main time the anchor runs at `minSets`. Unused anchor time passes to pass 2.
-6. Pass 2, rotating: score = `priority × favorite × staleness × slotWeights[slot]`. `favorite` = 2 or 1. `staleness` = days since this exercise was last done, minimum 1; never done = 14. Slot weight 1 where the phase names none. Greedy fill by score until budget. One exercise per pattern before repeats, anchors' patterns included. Shrink the last pick to `minSets` to fit.
-7. Health hold: with 25+ min of main time, 30% of it goes to `focus: health`, anchors counted.
-8. Requested exercise without a log (E7): first in pass 2, where budget and guard allow.
-9. Pick warmups matching the patterns of the main picks; cooldown likewise. Then spend the leftover of the whole budget: add rotating exercises by the rule of step 6, then add sets to main picks below `sets`, anchors included, even under 15 min of main time. Refuse a set that takes anchor time past half the main time plus one anchor.
+6. Pass 2, rotating: score = `priority × favorite × staleness × slotWeights[slot]`. `favorite` = 2 or 1, for warmups and cooldowns too. `staleness` = days since this exercise was last done, minimum 1; never done = 14. Slot weight 1 where the phase names none. Greedy fill by score until budget. One exercise per pattern before repeats, anchors' patterns included. Shrink the last pick to `minSets` to fit.
+7. Health hold: with 25+ min of main time (sessions of 30 min and up), pass 2 holds 30% of main time for `focus: health`, anchors counted. A goal exercise may use only the time left after what health is still owed; health exercises may use all of it. Score order and one-per-pattern stand. Step 9 has no hold. Where no health exercise fits the gap, health gets under 30%.
+8. Requested exercise without a logged set in any cycle (E7): first in pass 2, where budget and guard allow; by score among several. It overrides one-per-pattern and the health hold.
+9. Pick warmups matching the patterns of the main picks; cooldown likewise. Then spend the leftover of the whole budget: add rotating exercises by the rules of steps 6 and 8, then add sets to main picks below `sets`, anchors included, even under 15 min of main time. Refuse a set that takes anchor time past half the main time plus one anchor.
 10. Order by slot: warmup → power → strength → accessory → core → conditioning → cooldown. Within slot: anchors, then score descending.
 11. Ties: seeded hash of exercise id. Same inputs give the same session.
 12. Where the phase holds too few exercises for the minutes, the picker fills what it can and shows the shorter estimate.
@@ -304,12 +304,12 @@ Profile equipment item: `{ name, note, loads }`, e.g. `{ "name": "dumbbells", "n
 
 ### 9.2 Tier 1: invariants per session (CI)
 
-- Estimated time within 85–100% of budget, where the phase holds enough exercises.
+- Estimated time within 85–100% of budget. The floor falls away once every allowed main exercise (prescribed for the phase, unbanned, not guarded) is in at full sets.
 - Slot order monotonic; warmup first, cooldown last.
 - Slot, anchor flag and time estimate of each exercise match its prescription.
 - No duplicate exercise; recovery guard holds; sets ≥ `minSets`.
 - Only exercises prescribed for the phase at the cycle position, unbanned.
-- At least one anchor where one fits; anchor time at most half the main time plus one anchor.
+- At least one anchor where an allowed one fits; anchor time at most half the main time plus one anchor.
 - Same inputs → same output.
 - Reshuffle changes at least one main exercise where the pool allows.
 - 15 and 120 min produce a usable session.
