@@ -5,5 +5,5 @@ export default defineConfig({
   root: "web",
   plugins: [react()],
   build: { outDir: "../dist", emptyOutDir: true },
-  test: { root: ".", include: ["core/**/*.test.ts"] },
+  test: { root: ".", include: ["{core,server}/**/*.test.ts"] },
 });
