@@ -318,12 +318,24 @@ Profile equipment item: `{ name, note, loads }`, e.g. `{ "name": "dumbbells", "n
 
 ### 9.4 Lint (harness, generation, revision, exercise requests)
 
-- Every slot and pattern covered in each phase.
-- 4–6 anchors per phase, at least one with `focus: health`.
-- Durations plausible; priorities spread; ids and `harderVariant` resolve.
-- Each exercise's equipment exists in the profile.
-- Every new exercise: ≥ 2 how-to steps, non-empty `videoQuery`, no URL from the model.
-- No banned exercise; no new exercise whose name matches a library exercise; library exercises unchanged.
+Lint returns every finding, each naming the rule and the item. Main exercise: any slot except `warmup` and `cooldown`. Rotating: main, not `anchor`.
+
+Always:
+- Each phase has all 7 slots, and all 12 patterns among its main exercises.
+- 4–6 main anchors per phase, at least one with `focus: health`.
+- Durations plausible: reps 1–30; seconds 10–1200 in `conditioning`, 10–120 elsewhere; `restSec` 0–300. Estimates (§7, top of range): warmup ≤ 3 min and cooldown ≤ 2 min at `minSets`; any exercise ≤ 25 min at `sets`.
+- Priorities spread among rotating exercises: at least 3 distinct values, none held by more than half.
+- Ids, `harderVariant` and `replaces` resolve.
+- Equipment of each prescribed exercise exists in the profile. After an AI call, of new exercises too.
+- Each `weight_reps` exercise, same scope, names exactly one equipment item with loads (R1 needs a load list).
+- Every exercise: ≥ 2 how-to steps, non-empty `videoQuery`. After an AI call, only new exercises.
+
+After an AI call, against the library from before it:
+- No banned exercise prescribed.
+- New exercises: no `videoUrl`; no name matching another library exercise, ignoring case and punctuation.
+- Library exercises unchanged, none missing.
+
+Lint leaves P4's counts (25–30 exercises, 12–15 rotating) alone: requests (E6) may outgrow them.
 
 ### 9.5 Feedback cases
 
