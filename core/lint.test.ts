@@ -108,26 +108,14 @@ describe("with the library from before", () => {
     expect(lintBroken(change, library)).toEqual(expected);
   });
 
-  const banPlank: Break = (f) => { ex(f, "plank").ban = { reason: "hurts", date: "2026-12-25" }; };
-
-  test("reports a banned exercise still prescribed", () => {
+  test.each<[string, Break, string[]]>([
+    ["banned exercise still prescribed", (f) => { ex(f, "plank").ban = { reason: "hurts", date: "2026-12-25" }; }, ["banned plank"]],
+    ["one how-to step, accepted", (f) => { ex(f, "plank").howTo.steps.length = 1; }, []],
+    ["unprescribed exercise for equipment since sold, accepted", (f) => addExercise(f, { equipment: ["rings"] }), []],
+  ])("already there: %s", (_name, change, expected) => {
     const old = structuredClone(fixture);
-    banPlank(old);
-    expect(lintBroken(banPlank, old.library)).toEqual(["banned plank"]);
-  });
-
-  test("accepts old exercises with one how-to step", () => {
-    const thin: Break = (f) => { ex(f, "plank").howTo.steps.length = 1; };
-    const old = structuredClone(fixture);
-    thin(old);
-    expect(lintBroken(thin, old.library)).toEqual([]);
-  });
-
-  test("accepts an old unprescribed exercise for equipment since sold", () => {
-    const sold: Break = (f) => addExercise(f, { equipment: ["rings"] });
-    const old = structuredClone(fixture);
-    sold(old);
-    expect(lintBroken(sold, old.library)).toEqual([]);
+    change(old);
+    expect(lintBroken(change, old.library)).toEqual(expected);
   });
 
   test("ignores key order", () => {

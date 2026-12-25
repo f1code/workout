@@ -35,7 +35,7 @@ export function lint(file: CycleFile, before?: Exercise[]): Finding[] {
   lintReferences(file, byId, report);
   // The library keeps exercises whose equipment the user no longer owns, so skip old unprescribed ones.
   const prescribed = new Set(file.cycle.prescriptions.map((p) => p.exerciseId));
-  lintEquipment(file, file.library.filter((e) => prescribed.has(e.id) || (before && !old.has(e.id))), report);
+  lintEquipment(file, file.library.filter((e) => prescribed.has(e.id) || (before && added.includes(e))), report);
   lintHowTo(added, report);
   if (before) lintChanges(file, byId, old, added, report);
   return findings;
