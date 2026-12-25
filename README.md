@@ -7,6 +7,16 @@ npm ci
 npm test
 npm run typecheck
 npm run build   # writes dist/
+npm start       # serves dist/ on PORT, default 8080
 ```
+
+Image:
+
+```bash
+docker build -t workout .
+docker run --rm -p 8080:8080 workout
+```
+
+A push to `main` tests, builds and deploys (`.github/workflows/deploy.yml`).
 
 Product: `docs/2026-12-23-workout-app-prd.md`. Decisions: `docs/adr/`. Vocabulary: `CONTEXT.md`.

@@ -1,0 +1,48 @@
+name: Deploy
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/f1code/workout:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}
+      - name: Deploy to Dokku
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          # Public. The alias makes the pin hold whether DEPLOY_HOST is a name or an IP.
+          KNOWN_HOST: workout-vps ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDyOMiw3KR25K/XVcHMbKQtt4NrJ+vuTrzYOqJ0obYL/
+        run: |
+          umask 077
+          echo "$DEPLOY_SSH_KEY" > "$RUNNER_TEMP/key"
+          echo "$KNOWN_HOST" > "$RUNNER_TEMP/known_hosts"
+          ssh -i "$RUNNER_TEMP/key" \
+            -o BatchMode=yes \
+            -o HostKeyAlias=workout-vps \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+            "dokku@$DEPLOY_HOST" git:from-image workout "$IMAGE"

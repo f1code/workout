@@ -1,5 +1,9 @@
 name: Test
-on: push
+on:
+  push:
+    # deploy.yml calls this on main
+    branches-ignore: [main]
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -17,3 +21,10 @@ jobs:
       # ADR 0001: the server runs core/ unbuilt
       - run: node core/schema.ts
       - run: npm run build
+      - name: Server starts, answers and stops cleanly
+        timeout-minutes: 1
+        run: |
+          PORT=3999 node server/main.ts &
+          curl -fsS --retry 5 --retry-connrefused --retry-delay 1 localhost:3999/health
+          kill $!
+          wait $!
