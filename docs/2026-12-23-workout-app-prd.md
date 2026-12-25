@@ -122,7 +122,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 ### 6.8 Session setup
 
-- T1 M Minutes: chips 15 / 30 / 45 / 60 + custom, range 5–120.
+- T1 M Minutes: chips 15 / 30 / 45 / 60 + custom, range 15–120.
 - T2 M App shows the proposed session: ordered exercises, sets × target, estimated minutes.
 - T3 M Works offline; appears instantly.
 - T4 M Reshuffle: another valid session for the same minutes.
@@ -217,20 +217,20 @@ Starting point; the harness tunes the parameters (§12).
 
 1. Phase: the third of the cycle total that holds the cycle position; past the total, the last.
 2. Candidates: exercises prescribed for the current phase and unbanned.
-3. Reserve warmup (10%, min 3 min) and cooldown (5%, min 2 min) from minutes. Under 10 min: no reserve. The rest is main time.
+3. Reserve warmup (10%, min 3 min) and cooldown (5%, min 2 min) from minutes. The rest is main time.
 4. Recovery guard: a pattern trained in a strength or power slot under 36 h ago leaves those slots.
-5. Pass 1, anchors: take anchors by days since last done, longest first, skipping those the guard blocks, until anchor time passes half the main time. The anchor that crosses the half stays. At least one where it fits. Under 12 min of main time the anchor runs at `minSets`. Unused anchor time passes to pass 2.
+5. Pass 1, anchors: take anchors by days since last done, longest first, skipping those the guard blocks, until anchor time passes half the main time. The anchor that crosses the half stays. At least one where it fits. Under 15 min of main time the anchor runs at `minSets`. Unused anchor time passes to pass 2.
 6. Pass 2, rotating: score = `priority × favorite × staleness × slotWeights[slot]`. `favorite` = 2 or 1. `staleness` = days since this exercise was last done, minimum 1; never done = 14. Slot weight 1 where the phase names none. Greedy fill by score until budget. One exercise per pattern before repeats, anchors' patterns included. Shrink the last pick to `minSets` to fit.
 7. Health hold: with 25+ min of main time, 30% of it goes to `focus: health`, anchors counted.
 8. Requested exercise without a log (E7): first in pass 2, where budget and guard allow.
-9. Pick warmups matching the patterns of the main picks; cooldown likewise.
+9. Pick warmups matching the patterns of the main picks; cooldown likewise. Then spend the leftover of the whole budget: add rotating exercises by the rule of step 6, then add sets to main picks below `sets`, anchors included, even under 15 min of main time. Refuse a set that takes anchor time past half the main time plus one anchor.
 10. Order by slot: warmup → power → strength → accessory → core → conditioning → cooldown. Within slot: anchors, then score descending.
 11. Ties: seeded hash of exercise id. Same inputs give the same session.
 12. Where the phase holds too few exercises for the minutes, the picker fills what it can and shows the shorter estimate.
 
 Expected: 1 / 2 / 3 / 4 anchors at 15 / 30 / 45 / 60 min; 6–11 exposures per anchor per phase.
 
-Time estimate per exercise: `sets × (work + restSec) + 45 s`; `work` = target reps × 3 s, or target seconds; doubled for per-side. After 3 logs, multiply by that exercise's observed/estimated ratio.
+Time estimate per exercise: `sets × (work + restSec) + 45 s`; `work` = target reps × 3 s, or target seconds; doubled for per-side. Target: bottom of the range until progression (§6.10) sets one. After 3 logs, multiply by that exercise's observed/estimated ratio.
 
 Trained minutes of a session: the same estimate over the sets logged. Frozen when the session finishes.
 
@@ -298,13 +298,13 @@ Profile equipment item: `{ name, note, loads }`, e.g. `{ "name": "dumbbells", "n
 ### 9.2 Tier 1: invariants per session (CI)
 
 - Estimated time within 85–100% of budget, where the phase holds enough exercises.
-- Slot order monotonic; warmup first, cooldown last (sessions of 10 min and up).
+- Slot order monotonic; warmup first, cooldown last.
 - No duplicate exercise; recovery guard holds; sets ≥ `minSets`.
 - Only exercises prescribed for the phase at the cycle position, unbanned.
 - At least one anchor where one fits; anchor time at most half the main time plus one anchor.
 - Same inputs → same output.
 - Reshuffle changes at least one main exercise where the pool allows.
-- 5, 10 and 120 min produce a usable session.
+- 15 and 120 min produce a usable session.
 
 ### 9.3 Tier 2: metrics over a full simulated cycle (CI, snapshot committed)
 
@@ -367,7 +367,7 @@ Lint leaves P4's counts (25–30 exercises, 12–15 rotating) alone: requests (E
 
 ## 12. Open
 
-Parameters the harness tunes (§7): anchor half, recovery guard 36 h, health hold 30% at 25+ min, favorite factor 2, never-done staleness 14, `minSets` threshold 12 min.
+Parameters the harness tunes (§7): anchor half, recovery guard 36 h, health hold 30% at 25+ min, favorite factor 2, never-done staleness 14, `minSets` threshold 15 min.
 
 Known effects to watch:
 - The picker fills 85–100% of entered minutes, so a cycle runs about a week longer than 12 weeks of entered minutes. The projected end date (O1) shows it.
@@ -392,7 +392,7 @@ Decided 2026-12-25; see `docs/adr/`. Hosting (image, Dokku app) ships with the M
 - Tests: Vitest for `core/`, harness and server.
 - Storage: one `docs` table. Envelope `{id, kind, body, updatedAt, deleted}`, server adds `user_id`, `seq`; every query filters on `user_id`. Kinds: `profile`, `exercise` (holds favorite and ban), `cycle`, `prescription`, `session`, `feedback`.
 - Sync: push changed docs, pull `seq > cursor`; on app open, on `online`, after session finish. A running session stays local until finished.
-- Session doc keeps pick input `{state, now, seed, pickerVersion}` and its trained minutes; feedback doc keeps a full replay snapshot.
+- Session doc keeps pick input `{state, now, seed, pickerVersion}` and its trained minutes; each logged exercise keeps its `restSec`, so trained minutes stay computable after a revision drops the prescription. Feedback doc keeps a full replay snapshot.
 - Three LLM operations share one schema: generate (with optional question round), revise, request exercise. Server builds the prompt, calls the model, lints, retries (P6) and enforces allowlist and limits (P9, E10).
 - LLM operations run as jobs, detached from the request: POST returns a job id, client polls (P3). Dokku nginx cuts requests at 60 s (`proxy-read-timeout`; GradeBee task 200). Pending proposals live in a `jobs` table outside `docs`, so a rejected one leaves nothing (P8).
 - LLM prod: Messages API, `claude-opus-5-6`, structured output; org needs 30-day data retention.
