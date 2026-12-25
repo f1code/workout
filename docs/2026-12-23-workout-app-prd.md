@@ -1,0 +1,394 @@
+# Workout app PRD: functional requirements
+
+Status: draft · revised 2026-12-24 after design review
+Scope: product behavior. Stack: appendix A.
+Vocabulary: `CONTEXT.md`.
+
+## 1. Summary
+
+Offline-capable web app. User states a goal and equipment; AI generates a personal training cycle, later revised or extended on request. At each workout the user enters available minutes; a deterministic picker builds an ordered session with no AI and no network. User logs sets Hevy-style. Data follows the user between laptop and phone.
+
+## 2. Goals
+
+- G1 Session ready one tap after entering minutes, offline.
+- G2 Sessions balance goal-specific work and general health at any training rhythm: three long sessions one week, five short the next.
+- G3 AI calls rare and user-initiated: generation, revision, exercise requests. None at session time.
+- G4 Plan and review on laptop, train on phone.
+- G5 Picker quality measurable: automated harness plus in-app feedback.
+- G6 One user first; data per user from the start.
+
+## 3. Non-goals (v1)
+
+- AI at session time.
+- Shared exercise catalog, hosted media, social features.
+- Exercises built by hand; new exercises come through AI (§6.2, §6.4).
+- Dates on the goal, calendar-based phases, fixed weekly schedules, training reminders.
+- Changing minutes per week during a cycle.
+- Multiple equipment locations.
+- Pausing an exercise; exercise-level thumbs-down. Swap covers today, ban covers for good.
+- Supersets, circuits, warmup sets for lifts.
+- lb; distance or machine-resistance logging.
+- Invitations, admin screens, billing.
+- Merge screens or conflict prompts between devices.
+- Native apps, wearables, nutrition.
+
+## 4. Users
+
+- v1: owner, phone + laptop. Owner creates any further account by hand.
+- Later: invited users, each with own account, library and cycle.
+
+## 5. Screens
+
+Home · Profile · Goal and generation · Cycle review · Session setup · Session run · Finish and feedback · History · Check-in · How-to sheet (overlay).
+
+## 6. Requirements
+
+Priority: **M** must v1 · **S** should v1 · **L** later.
+
+### 6.1 Account and profile
+
+- A1 M Sign in; each user sees only own data.
+- A2 M Profile: equipment, experience level, age, limitations (free text). Weights in kg.
+- A3 M App usable offline after first sign-in.
+- A4 M Onboarding notices: stop on pain; app gives no medical advice; profile and goal go to an AI service to build the cycle.
+- A5 S Editing equipment or limitations on the profile screen offers a revision (§6.14). Additions through E4 or N11 skip the offer.
+- A6 M Equipment: user writes it in own words. AI turns it into a list of items, each with an optional note ("hangs only") and available loads. User corrects the list on the profile screen.
+
+### 6.2 Goal and generation (needs network)
+
+- P1 M Goal: free text ≤ 500 chars; minutes per week, default 135. No dates.
+- P2 M One active cycle per user; older cycles archived.
+- P3 M Generation shows progress; user may leave the screen; result appears when ready. It may pause on "AI has questions" (P11).
+- P4 M Result: 3 phases, 25–30 exercises for the user's equipment: 4–6 anchors per phase, 12–15 rotating main exercises, plus warmups and cooldowns. Goal-specific and general-health work; at least one health anchor per phase.
+- P5 M New exercises and prescriptions carry the fields in §8.
+- P6 M Invalid output never reaches the user: system regenerates, max 2 retries, then shows an error with retry.
+- P7 S Regenerate with comment: free-text steer ("less jumping, more grip").
+- P8 M User accepts the cycle to activate it. New exercises enter the library on acceptance; rejected proposals leave nothing.
+- P9 M AI operations limited to allowlisted users. Generation and revision: 5 per day together; a question round and its generation count as one. Exercise requests: E10.
+- P10 M Cycle total = minutes per week × 12, in trained minutes, fixed at acceptance. Three equal phases.
+- P11 M Before generating, AI may ask one round of up to 5 questions (equipment, limitations, experience, goal), each with suggested answers and free text. User may skip any; AI states its assumption in the proposal. Answers are saved to the profile.
+- P12 M AI receives the library (names, patterns, equipment), favorites and bans. It reuses library exercises unchanged and writes only their prescription; it prefers favorites that fit the goal and may leave them out.
+- P13 M When trained minutes reach the cycle total: prompt for a new goal; the last phase continues until a new cycle starts.
+
+### 6.3 Cycle review
+
+- V1 M Exercises grouped by slot; filters: phase, focus, anchor, favorite, banned. "Whole library" shows exercises outside the cycle.
+- V2 M Per exercise: open how-to, favorite (§6.6), never again or restore (§6.5), make or unmake anchor (at most 6 per phase), set `videoUrl`.
+- V3 M User marks survive AI revision, within C3.
+- V4 M "Jump to next phase", with confirmation. No step back.
+
+### 6.4 Exercise requests (AI, needs network)
+
+- E1 M From cycle review, at any time: free-text request. Two kinds: a need ("new exercise targeting my lower back") or a named exercise ("add cable pallof press").
+- E2 M AI receives the request, profile, goal, cycle, library, favorites and bans. Returns 1–3 proposals for a need, 1 for a named exercise (plus the E4 alternative); each an exercise, new or from the library, with a prescription (§8).
+- E3 M Proposals avoid duplicating cycle exercises. Where the cycle already covers the request, AI names those exercises; user may favorite them. Banned exercises stay out (§6.5); a request naming one gets the Restore offer (N5).
+- E4 M Named exercise needing equipment outside the profile: proposal flags it and offers an alternative for owned equipment. Accepting the flagged one offers to add the equipment to the profile.
+- E5 M User reviews each proposal (tags, targets, how-to), then accepts or rejects; may retry with a comment. Requests ask no clarifying questions.
+- E6 M Accepted exercise joins the library and the active cycle: `source: requested`, rotating, priority 4, phases current and later (replacements: N8). Available offline to the next pick.
+- E7 S Accepted exercise goes first among rotating picks until its first log (§7).
+- E8 S "Never again" offers a replacement request (§6.5).
+- E9 M Requested exercises pass the lint (§9.4).
+- E10 M Limit: 20 requests per day, replacements included.
+
+### 6.5 Ban ("Never again")
+
+- N1 M "Never again" on any exercise (session menu, cycle review, finish screen) bans it at once, offline too. Optional reason: hurts, dislike, no equipment, too hard, boring.
+- N2 M The ban is a mark on the library exercise, with reason and date. It holds across cycles.
+- N3 M Banned exercises never return. Picker skips them; generation, revision and exercise requests receive the list with reasons and leave them out.
+- N4 M Lint rejects AI output naming a banned exercise. For reason `hurts`, the prompt also bars the same movement under another name.
+- N5 M Profile lists bans. "Restore" lifts one; the exercise returns where the active cycle still prescribes it.
+- N6 S After a ban, app offers a replacement request, prefilled and editable: "Replace Overhead press (strength, vertical push). Reason: hurts."
+- N7 S Replacement proposals keep the role (slot, pattern, phases) and follow the reason: hurts → different joint angle or lower load; no equipment → owned equipment; too hard → easier variant.
+- N8 S Accepted replacement inherits the old prescription's priority, phases and anchor mark, and links to it.
+- N9 S Mid-session: ban and swap through the offline picker; the offer waits for the finish screen. Offline: the offer waits as a note on cycle review.
+- N10 S Lint sets the offer's weight: role still covered → small link; role now empty → warning naming the hole.
+- N11 S Reason `hurts` offers to add a line to profile limitations.
+- N12 S Three swaps of the same exercise in a row prompt "Never again?".
+
+### 6.6 Favorite
+
+- W1 M Star on any exercise (session menu, cycle review, finish screen): on or off, offline too.
+- W2 M The mark sits on the library exercise and outlives cycles.
+- W3 M A favorite doubles a rotating exercise's score (§7). Phase, recovery guard, health hold and one-per-pattern still apply. A favorite stays rotating until the user makes it an anchor (V2).
+- W4 M `priority` belongs to AI; the user steers with favorites.
+
+### 6.7 Home
+
+- O1 M Shows goal, cycle position ("9 h 20 of 27 h · Build"), trained minutes of the last 7 days against minutes per week, projected end date at the pace of the last 28 days, days since last session.
+- O2 M "Start workout" opens session setup.
+- O3 M Resume banner while a session is active on this device.
+- O4 S Check-in prompt when phases 1 and 2 end, and after "jump to next phase". It never blocks, shows once per boundary, and its dismissal syncs. Check-in stays available by hand.
+- O5 M The phase changes on cycle position alone, read at session start.
+
+### 6.8 Session setup
+
+- T1 M Minutes: chips 15 / 30 / 45 / 60 + custom, range 5–120.
+- T2 M App shows the proposed session: ordered exercises, sets × target, estimated minutes.
+- T3 M Works offline; appears instantly.
+- T4 M Reshuffle: another valid session for the same minutes.
+- T5 M Per exercise before start: swap, remove.
+- T6 L Pin as planned session; the next start on any device offers it.
+- T7 M Start.
+- T8 M Swap offers up to 3 candidates ranked by picker score: same pattern first, then same slot with another pattern. It changes today's session only.
+
+### 6.9 Session run
+
+- L1 M Exercise list in order, current one expanded. Tapping a collapsed row expands it; checking the last set expands the next exercise.
+- L2 M `measure` drives inputs: `weight_reps` (weight + reps), `reps`, `duration`.
+- L3 M Set row: target, previous value, input prefilled with target, check.
+- L4 M Check starts rest timer for `restSec`; ±15 s and skip; ends with sound and vibration. Timer and session clock sit in a fixed bottom bar.
+- L5 M Duration sets: countdown with start/stop; logs actual seconds.
+- L6 M Per-side exercises show "each side".
+- L7 M Add or remove a set.
+- L8 M Per-exercise menu: how-to, swap, skip, favorite, never again.
+- L9 L Add an exercise from the cycle.
+- L10 M Adjust remaining time mid-session ("10 min left", "+10 min"): app trims or extends the remaining list (§7).
+- L11 M Session clock and remaining estimate visible.
+- L12 M Screen stays on.
+- L13 M Session survives app close and resumes on the device that started it. Idle for 12 hours, it closes and keeps the logged sets.
+- L14 M Finish at any point; unfinished exercises count as skipped.
+- L15 M First time on a weighted exercise: weight blank, user enters it.
+
+### 6.10 Progression (no AI)
+
+- R1 M `weight_reps`: all sets reach top of rep range → next target takes the next available load for that equipment (A6).
+- R2 M `reps`: +1 rep per set until cap; at cap suggest `harderVariant`.
+- R3 M `duration`: +5% per set, minimum 5 s, until cap.
+- R4 M Targets derive from logged history.
+- R5 S User overrides a target in the session; the next target follows from what was logged.
+- R6 M At the heaviest available load: add reps past the range, up to +5, then suggest `harderVariant`.
+- R7 M Bottom of the range missed in two consecutive exposures → target drops 10%, rounded down to an available load.
+- R8 M No session for 14+ days → the first target of each exercise drops 10%.
+- R9 M A revision changes a range → keep the last load; target the bottom of the new range.
+
+### 6.11 How-to
+
+- H1 M Tap the exercise name (in the expanded card during a session, anywhere else in lists) → sheet: setup, steps, cues, mistakes, "Watch video".
+- H2 M Video: `videoUrl` when pinned, else YouTube search for `videoQuery`.
+- H3 M Text works offline; video button disabled offline.
+- H4 S Session screen shows first cue inline; badge on never-done exercises.
+- H5 L "Rewrite how-to" request for an unclear exercise; user accepts the new text.
+
+### 6.12 Finish and feedback
+
+- F1 M Finish screen: totals, 👍/👎 for the session, tag chips, free text; star and "never again" per exercise. Feedback optional.
+- F2 M Tags by culprit:
+  - Picker: `bad order`, `too long`, `too short`, `repetitive`, `unbalanced`.
+  - Cycle: `wrong for goal`, `hurts`, `dislike`, `how-to unclear`.
+  - Progression: `too easy`, `too hard`.
+- F3 M "Never again" from the finish screen follows §6.5.
+- F4 M Each feedback keeps what the picker saw and produced, so the harness can replay it.
+- F5 S Same feedback form on a previewed session.
+- F6 M Session-level feedback changes nothing automatically in v1.
+
+### 6.13 History
+
+- Y1 M Session list: date, trained minutes, exercise count, rating.
+- Y2 M Session detail: every set.
+- Y3 M Per-exercise history across cycles: past sets by date, best set.
+- Y4 S Edit or delete a past session. Deleting removes its trained minutes.
+- Y5 L Charts.
+
+### 6.14 Check-in revision (AI, needs network)
+
+- C1 S Summary: sessions, trained minutes, coverage by pattern, skip and swap counts, exercises stuck at the heaviest load, feedback highlights.
+- C2 S User adds free-text wishes. Revisions ask no clarifying questions.
+- C3 S Revision may add exercises, drop them and change prescriptions; library exercises stay as they are. Proposal shown as one diff. Drops of favorites, requested exercises and user-made anchors are flagged with AI's reason.
+- C4 S User accepts or rejects the diff whole; may retry with a comment ("keep the swings"). Accept keeps library, history and user marks.
+
+### 6.15 Multi-device and offline
+
+- S1 M Everything works offline except sign-in, generation, revision, exercise requests, video.
+- S2 M Changes on one device appear on the other once both have been online.
+- S3 M Latest edit wins per item, by the time of the edit. Items: exercise, prescription, session, profile.
+- S4 M Export and import all data as JSON.
+- S5 M Installable on the phone home screen.
+- S6 M A running session stays on its device and reaches the other when finished.
+
+### 6.16 Usability
+
+- U1 M Phone: one-handed, large targets. Laptop: list + detail side by side.
+- U2 M Light and dark, following the system.
+- U3 M Keyboard navigable; every control labeled.
+
+## 7. Picker behavior
+
+Starting point; the harness tunes the parameters (§12).
+
+1. Phase: the third of the cycle total that holds the cycle position; past the total, the last.
+2. Candidates: exercises prescribed for the current phase and unbanned.
+3. Reserve warmup (10%, min 3 min) and cooldown (5%, min 2 min) from minutes. Under 10 min: no reserve. The rest is main time.
+4. Recovery guard: a pattern trained in a strength or power slot under 36 h ago leaves those slots.
+5. Pass 1, anchors: take anchors by days since last done, longest first, skipping those the guard blocks, until anchor time passes half the main time. The anchor that crosses the half stays. At least one where it fits. Under 12 min of main time the anchor runs at `minSets`. Unused anchor time passes to pass 2.
+6. Pass 2, rotating: score = `priority × favorite × staleness × slotWeights[slot]`. `favorite` = 2 or 1. `staleness` = days since this exercise was last done, minimum 1; never done = 14. Slot weight 1 where the phase names none. Greedy fill by score until budget. One exercise per pattern before repeats, anchors' patterns included. Shrink the last pick to `minSets` to fit.
+7. Health hold: with 25+ min of main time, 30% of it goes to `focus: health`, anchors counted.
+8. Requested exercise without a log (E7): first in pass 2, where budget and guard allow.
+9. Pick warmups matching the patterns of the main picks; cooldown likewise.
+10. Order by slot: warmup → power → strength → accessory → core → conditioning → cooldown. Within slot: anchors, then score descending.
+11. Ties: seeded hash of exercise id. Same inputs give the same session.
+12. Where the phase holds too few exercises for the minutes, the picker fills what it can and shows the shorter estimate.
+
+Expected: 1 / 2 / 3 / 4 anchors at 15 / 30 / 45 / 60 min; 6–11 exposures per anchor per phase.
+
+Time estimate per exercise: `sets × (work + restSec) + 45 s`; `work` = target reps × 3 s, or target seconds; doubled for per-side. After 3 logs, multiply by that exercise's observed/estimated ratio.
+
+Trained minutes of a session: the same estimate over the sets logged. Frozen when the session finishes.
+
+Cycle position: sum of trained minutes, plus jump credit. "Jump to next phase" credits the minutes missing to the next boundary.
+
+Mid-session adjust (L10): rerun both passes on the remaining time. Finished exercises count toward the anchor half and the health hold; the exercise in progress and the cooldown stay. Trim lowest score first.
+
+Reshuffle (T4): new seed; staleness of the main picks just shown halves, in both passes.
+
+## 8. Cycle content
+
+Cycle: `{ goal, minutesPerWeek, totalMinutes, phases, prescriptions }`
+
+Phase: `{ name, slotWeights: { strength: 3, conditioning: 1 } }`
+
+Exercise (library; belongs to the user, outlives cycles):
+
+```jsonc
+{
+  "id": "pallof-press", "name": "Pallof press",
+  "pattern": "anti-rotation", // fixed vocabulary, defined with the schema
+  "measure": "reps",         // weight_reps | reps | duration
+  "perSide": true,
+  "equipment": ["band"],     // names of profile items
+  "harderVariant": null,
+  "howTo": { "setup": "", "steps": [], "cues": [], "mistakes": [] },
+  "videoQuery": "pallof press band tutorial",
+  "videoUrl": null,          // user
+  "favorite": false,         // user
+  "ban": null                // user: { reason, date }
+}
+```
+
+Prescription (one exercise in one cycle):
+
+```jsonc
+{
+  "exerciseId": "pallof-press",
+  "slot": "core",            // warmup|power|strength|accessory|core|conditioning|cooldown
+  "focus": "goal",           // goal | health
+  "anchor": true,
+  "anchorByUser": false,
+  "priority": 4,             // 1-5, set by AI
+  "phases": ["base", "build"],
+  "sets": 3, "minSets": 2,
+  "reps": [8, 12],           // or "seconds": [30, 60]
+  "restSec": 60,
+  "source": "generated",     // generated | requested
+  "replaces": null           // exerciseId it replaced
+}
+```
+
+Profile equipment item: `{ name, note, loads }`, e.g. `{ "name": "dumbbells", "note": "pairs", "loads": [4, 6, 8, 10, 12] }`.
+
+## 9. Quality harness
+
+### 9.1 Setup
+
+- `simulate(cycle, schedule, seed) → sessions[]`, fake clock, simulated user completes every set, until trained minutes reach the cycle total.
+- Schedules: 3×/week 45 min; 5×/week 25 min; daily 15 min; erratic (60 min, 10-day gap, 20 min); mixed lengths.
+- Fixtures: one hand-checked frozen cycle + ~5 generated for varied goals.
+- Hand-checked fixture: "prepare for a windsurf camp"; bands (10, 20, 30 kg), dumbbell pair (2–10 kg each, 2 kg steps), single dumbbell (2–18 kg, 2 kg steps), mat, pull-up bar, elliptical; 135 min per week.
+- Random-picker baseline: must fail tier 1 and score worse on tier 2.
+
+### 9.2 Tier 1: invariants per session (CI)
+
+- Estimated time within 85–100% of budget, where the phase holds enough exercises.
+- Slot order monotonic; warmup first, cooldown last (sessions of 10 min and up).
+- No duplicate exercise; recovery guard holds; sets ≥ `minSets`.
+- Only exercises prescribed for the phase at the cycle position, unbanned.
+- At least one anchor where one fits; anchor time at most half the main time plus one anchor.
+- Same inputs → same output.
+- Reshuffle changes at least one main exercise where the pool allows.
+- 5, 10 and 120 min produce a usable session.
+
+### 9.3 Tier 2: metrics over a full simulated cycle (CI, snapshot committed)
+
+- Exposures per anchor per phase, at least 6; longest gap per anchor.
+- Longest gap per pattern.
+- Goal vs health time share, per schedule.
+- Rotating pick frequency rises with `priority`; a favorite comes up about twice as often.
+- Distinct exercises per month; share of the cycle never picked.
+- Slot time mix shifts across phases.
+- 30 and 35 min sessions share most exercises.
+
+### 9.4 Lint (harness, generation, revision, exercise requests)
+
+- Every slot and pattern covered in each phase.
+- 4–6 anchors per phase, at least one with `focus: health`.
+- Durations plausible; priorities spread; ids and `harderVariant` resolve.
+- Each exercise's equipment exists in the profile.
+- Every new exercise: ≥ 2 how-to steps, non-empty `videoQuery`, no URL from the model.
+- No banned exercise; no new exercise whose name matches a library exercise; library exercises unchanged.
+
+### 9.5 Feedback cases
+
+- Script exports feedback to `eval/cases/*.json`.
+- 👎 case: its implied rule becomes a tier 1 invariant or tier 2 metric; the case stays as regression test.
+- 👍 case: replay under the new picker, report overlap with the liked session.
+- Trend: 👎 rate and skip/swap rate per picker version.
+
+### 9.6 Deferred
+
+- LLM judge calibrated on feedback labels.
+- LLM-authored session as upper baseline.
+
+## 10. Success measures (proposed)
+
+- Tier 1 passes on all fixtures × schedules.
+- Actual session duration within ±15% of requested in 80% of sessions.
+- Skip + swap under 15% of picked exercises.
+- Owner completes a full cycle on the app alone.
+
+## 11. Functional milestones
+
+- M0 Picker + fixture cycle + harness. No UI. Tests the biggest risk first.
+- M1 Train flow on one device: setup, run, progression, how-to, history, favorite, ban. Cycle imported from a file.
+- M2 Profile, goal, generation with question round, cycle review, exercise requests, replacements.
+- M3 Sign-in + multi-device.
+- M4 Feedback, case export, duration calibration.
+- M5 Check-in revision.
+
+## 12. Open
+
+Parameters the harness tunes (§7): anchor half, recovery guard 36 h, health hold 30% at 25+ min, favorite factor 2, never-done staleness 14, `minSets` threshold 12 min.
+
+Known effects to watch:
+- The picker fills 85–100% of entered minutes, so a cycle runs about a week longer than 12 weeks of entered minutes. The projected end date (O1) shows it.
+- Short sessions get no health hold; the health anchor and rotation carry health work there. Move to a trailing 14-day target if the share drifts.
+
+Fixture dumbbells: 2 handles, plates 8 × 1 kg + 4 × 2 kg, 20 kg in all; handles assumed 2 kg each. One set of plates yields two profile items (pair, single).
+
+## Appendix A. Stack
+
+Decided 2026-12-25; see `docs/adr/`. M0 and M1 need no server; M2 runs on the dev middleware; the server ships with M3.
+
+- Frontend: Vite + Preact + TypeScript, hand-written service worker, IndexedDB.
+- `core/` (picker, schema, lint, progression, prompt builder): pure TypeScript, `now` passed in. Erasable syntax only (`erasableSyntaxOnly`, imports carry `.ts`): browser, harness and server run one copy, unbuilt on the server.
+- Server: Node 26 LTS running `.ts` directly. `node:http`, no framework. `node:sqlite` (release candidate in 26; fallback `better-sqlite3`). Routes: static files, sign-in, sync, LLM operations.
+- Host: GradeBee's VPS, as a second Dokku app `workout` at `workout.f1code.com`, laid out as GradeBee (`docs/deployment.md` there). Server-level setup is done: Dokku, Let's Encrypt plugin, GHCR login, AWS CLI, backup bucket. Dokku nginx handles TLS and gzip.
+- Image: one Dockerfile. Stage 1 `vite build`; stage 2 `node:26-alpine` with server, `core/` and `dist/`, non-root user. Server serves the SPA and `/api/*` on one port.
+- Data: SQLite at `/data/workout.db`; host dir `/data/workout` attached with `dokku storage:mount`. Tables created at start with `CREATE TABLE IF NOT EXISTS`; add an `app.json` predeploy migration when a change needs one.
+- Deploy: repo on GitHub. Actions on push to `main`: tests → build image → push to GHCR → `dokku git:from-image`. `app.json` startup check on `/health`. Secrets through `dokku config:set`.
+- Backup: host cron every 6 h, GradeBee's `backup-db.sh`: `.backup` to S3 under `workout/db/`, keep 30, WAL checkpoint after.
+- Skipped until needed: review apps per PR.
+- Auth: password + session cookie. Owner creates accounts by hand (§4).
+- Tests: Vitest for `core/`, harness and server.
+- Storage: one `docs` table. Envelope `{id, kind, body, updatedAt, deleted}`, server adds `user_id`, `seq`; every query filters on `user_id`. Kinds: `profile`, `exercise` (holds favorite and ban), `cycle`, `prescription`, `session`, `feedback`.
+- Sync: push changed docs, pull `seq > cursor`; on app open, on `online`, after session finish. A running session stays local until finished.
+- Session doc keeps pick input `{state, now, seed, pickerVersion}` and its trained minutes; feedback doc keeps a full replay snapshot.
+- Three LLM operations share one schema: generate (with optional question round), revise, request exercise. Server builds the prompt, calls the model, lints, retries (P6) and enforces allowlist and limits (P9, E10).
+- LLM operations run as jobs, detached from the request: POST returns a job id, client polls (P3). Dokku nginx cuts requests at 60 s (`proxy-read-timeout`; GradeBee task 200). Pending proposals live in a `jobs` table outside `docs`, so a rejected one leaves nothing (P8).
+- LLM prod: Messages API, `claude-opus-5-6`, structured output; org needs 30-day data retention.
+- LLM dev: Agent SDK on the Claude Code login through `/api/generate` dev middleware; same handler as prod, transport differs. `settingSources: []`, no built-in tools, auto memory off, `strictMcpConfig: true`, `ANTHROPIC_API_KEY` unset. Disk cache keyed by hash(prompt, schema, model). Confirm prompt changes on the prod path.
+
+Reasons and rejected options: `docs/adr/` 0001 (Node, shared `core/`), 0002 (Dokku, SQLite), 0003 (LLM jobs).
+
+Open:
+- Provisioning: GradeBee's `provision-app.yml` sets GradeBee config (`UPLOADS_DIR`, upload size limit), so it needs a trimmed copy here: create app, domain, storage mount, config, backup script and cron. Or the same steps by hand.
+- GitHub owner: the host's GHCR login must be able to pull the image.
+- A deploy restarts the container and kills a running job; user retries. Restart unfinished jobs at boot if that bites.
