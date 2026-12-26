@@ -2,7 +2,7 @@
 
 **Status:** accepted (2026-12-25)
 
-The owner already runs a Dokku VPS for GradeBee and prefers it to a managed backend. Workout deploys there as a second app at `workout.f1code.com`: one Docker image, SQLite on a mounted volume, GitHub Actions → GHCR → `dokku git:from-image`, backups to the existing S3 bucket. Auth is password + session cookie with accounts made by hand; no auth provider.
+The owner already runs a Dokku VPS for GradeBee and prefers it to a managed backend. Workout deploys there as a second app at `workout.f1code.com`: one Docker image, SQLite on a mounted volume, GitHub Actions → GHCR → `dokku git:from-image`, backups to its own Scaleway project, bucket and write-only key (`ops/main.tf`). Auth is password + session cookie with accounts made by hand; no auth provider.
 
 ## Considered Options
 

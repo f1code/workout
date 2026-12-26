@@ -21,4 +21,12 @@ docker run --rm -p 8080:8080 workout
 
 A push to `main` tests, builds and deploys (`.github/workflows/deploy.yml`).
 
+Backups: root cron on the VPS runs `ops/backup-db.sh` every 6 h; log in `/var/log/workout-backup.log`. After an edit, install it:
+
+```bash
+ssh debian@workout.f1code.com 'sudo tee /opt/workout/scripts/backup-db.sh >/dev/null' < ops/backup-db.sh
+```
+
+`ops/main.tf` holds the bucket and its key. State is local to the owner's machine and holds the secret. The VPS reads the key from `/opt/workout/aws-credentials`.
+
 Product: `docs/2026-12-23-workout-app-prd.md`. Decisions: `docs/adr/`. Vocabulary: `CONTEXT.md`. Look and wording: `docs/style-guide.md`.

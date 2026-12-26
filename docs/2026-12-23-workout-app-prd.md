@@ -390,11 +390,11 @@ Decided 2026-12-25; see `docs/adr/`. Hosting (image, Dokku app) ships with the M
 - Frontend: Vite + React + TypeScript, hand-written service worker, IndexedDB. React over Preact: the service worker caches the bundle, so the size gain is one load per device; React matches GradeBee and keeps Clerk's SDK open for invited users.
 - `core/` (picker, schema, lint, progression, prompt builder): pure TypeScript, `now` passed in. Erasable syntax only (`erasableSyntaxOnly`, imports carry `.ts`): browser, harness and server run one copy, unbuilt on the server.
 - Server: Node 26 LTS running `.ts` directly. `node:http`, no framework. `node:sqlite` (release candidate in 26; fallback `better-sqlite3`). Routes: static files, sign-in, sync, LLM operations.
-- Host: GradeBee's VPS, as a second Dokku app `workout` at `workout.f1code.com`, laid out as GradeBee (`docs/deployment.md` there). Server-level setup is done: Dokku, Let's Encrypt plugin, GHCR login, AWS CLI, backup bucket. Dokku nginx handles TLS and gzip.
+- Host: GradeBee's VPS, as a second Dokku app `workout` at `workout.f1code.com`, laid out as GradeBee (`docs/deployment.md` there). Server-level setup is done: Dokku, Let's Encrypt plugin, GHCR login, AWS CLI. Dokku nginx handles TLS and gzip.
 - Image: one Dockerfile. Stage 1 `vite build`; stage 2 `node:26-alpine` with server, `core/` and `dist/`, non-root user. Server serves the SPA and `/api/*` on one port.
 - Data: SQLite at `/data/workout.db`; host dir `/data/workout` attached with `dokku storage:mount`. Tables created at start with `CREATE TABLE IF NOT EXISTS`; add an `app.json` predeploy migration when a change needs one.
 - Deploy: repo on GitHub. Actions on push to `main`: tests → build image → push to GHCR → `dokku git:from-image`. `app.json` startup check on `/health`. Secrets through `dokku config:set`.
-- Backup: host cron every 6 h, GradeBee's `backup-db.sh`: `.backup` to S3 under `workout/db/`, keep 30, WAL checkpoint after.
+- Backup: host cron every 6 h, `ops/backup-db.sh`: `.backup` to Workout's own bucket under `workout/db/`, WAL checkpoint after. The bucket deletes objects after 30 days.
 - Skipped until needed: review apps per PR.
 - Auth: password + session cookie. Owner creates accounts by hand (§4).
 - Tests: Vitest for `core/`, harness and server.
@@ -409,6 +409,4 @@ Decided 2026-12-25; see `docs/adr/`. Hosting (image, Dokku app) ships with the M
 Reasons and rejected options: `docs/adr/` 0001 (Node, shared `core/`), 0002 (Dokku, SQLite), 0003 (LLM jobs).
 
 Open:
-- Provisioning: GradeBee's `provision-app.yml` sets GradeBee config (`UPLOADS_DIR`, upload size limit), so it needs a trimmed copy here: create app, domain, storage mount, config, backup script and cron. Or the same steps by hand.
-- GitHub owner: the host's GHCR login must be able to pull the image.
 - A deploy restarts the container and kills a running job; user retries. Restart unfinished jobs at boot if that bites.
