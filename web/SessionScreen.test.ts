@@ -49,7 +49,6 @@ function render(exercises: Exercises, before: Exercises = [], over: Over = {}, c
     onTimer() {},
     onStop() {},
     onFinish() {},
-    onDiscard() {},
     ...over,
   };
   // React splits adjacent texts with comments.
