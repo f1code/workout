@@ -10,12 +10,12 @@ import {
   hasLoggedSets,
   libraryOf,
   liveCycle,
-  loggedCount,
+  loggedTotal,
   positionIn,
   type SessionChange,
   unfinishedSession,
 } from "./session.ts";
-import { type CycleBody, importDocs, put, readAll, type StoredDoc } from "./store.ts";
+import { type CycleBody, importDocs, put, readAll, remove, type StoredDoc } from "./store.ts";
 import {
   applyStep,
   beepsAt,
@@ -178,6 +178,25 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
     if (lastShown.current === "session") history.back();
   }
 
+  async function discardSession() {
+    const { id } = session!;
+    // A second failure must show, and be announced, again.
+    setSaveError(undefined);
+    setFinishing(true);
+    try {
+      await remove(db, id);
+    } catch (error) {
+      setSaveError((error as Error).message);
+      return;
+    } finally {
+      setFinishing(false);
+    }
+    setDocs((docs) => docs.filter((doc) => doc.id !== id));
+    changeTimer(undefined);
+    // The user may have gone back during the delete.
+    if (lastShown.current === "session") history.back();
+  }
+
   if (!cycle) return <NoCycle db={db} onImported={setDocs} />;
   if (screen === "setup") return <Setup docs={docs} cycle={cycle} saveError={saveError} onStart={start} />;
   if (screen === "session" && run) {
@@ -194,6 +213,7 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
         onTimer={changeTimer}
         onStop={() => timer?.kind === "work" && update(applyStep(run, stopWork(timer, Date.now())))}
         onFinish={() => finishSession(Date.now())}
+        onDiscard={discardSession}
       />
     );
   }
@@ -209,8 +229,9 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
   );
 }
 
-function ResumeBanner({ session: { exercises, startedAt } }: { session: Session }) {
-  const logged = exercises.reduce((sum, e) => sum + loggedCount(e), 0);
+function ResumeBanner({ session }: { session: Session }) {
+  const { exercises, startedAt } = session;
+  const logged = loggedTotal(session);
   const sets = exercises.reduce((sum, e) => sum + e.log.length, 0);
   const started = new Date(startedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   return (

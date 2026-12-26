@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import type { Session } from "../core/schema.ts";
 import { App } from "./App.tsx";
-import { openDb, type StoredDoc } from "./store.ts";
+import { openDb, readAll, type StoredDoc } from "./store.ts";
 import { parse } from "./transfer.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -15,6 +15,7 @@ let root: Root | undefined;
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = undefined;
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -82,4 +83,69 @@ test("a failed finish does not hold the timer write back", async () => {
   await diskFull();
   await tap(button("+15 s"));
   await storedRest(NOW + 75_000);
+});
+
+/** Fakes only the hold's timeout: the store and React keep real time. */
+async function pressFinish(ms: number) {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const finish = button("Finish");
+  await act(async () => {
+    finish.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    vi.advanceTimersByTime(ms);
+    finish.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    // A timeout the release left running would fire here.
+    vi.advanceTimersByTime(1000);
+  });
+  vi.useRealTimers();
+}
+
+// A count: the tests share one database, so earlier sessions remain in it.
+const liveSessions = async (db: IDBDatabase) =>
+  (await readAll(db)).filter(({ kind, deleted }) => kind === "session" && !deleted).length;
+
+test("a confirmed hold on Finish discards the session and its timer", async () => {
+  const db = await openSession();
+  await check(2);
+  await storedRest(NOW + 60_000);
+  const before = await liveSessions(db);
+  const confirm = vi.fn(() => true);
+  vi.stubGlobal("confirm", confirm);
+  await pressFinish(800);
+  await vi.waitFor(() => expect(button("Start workout")).toBeDefined());
+  expect(confirm.mock.calls).toEqual([["Discard session? 2 logged sets will not count."]]);
+  expect(await liveSessions(db)).toBe(before - 1);
+  await vi.waitFor(() => expect(stored()).toBeNull());
+});
+
+test("a cancelled hold keeps the session: the release finishes nothing, a keyboard click still does", async () => {
+  await openSession();
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirm);
+  await pressFinish(800);
+  await act(async () => button("Finish").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
+  expect(confirm.mock.calls).toEqual([["Discard session? 1 logged set will not count."]]);
+  await act(async () => button("Finish").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })));
+  expect(confirm.mock.calls[1]).toEqual(["Finish? 3 sets not logged."]);
+});
+
+test("a failed discard shows the error and keeps the session and its timer", async () => {
+  const db = await openSession();
+  await check(2);
+  await storedRest(NOW + 60_000);
+  const before = await liveSessions(db);
+  vi.stubGlobal("confirm", () => true);
+  failNextSave(db);
+  await pressFinish(800);
+  await diskFull();
+  expect(button("Finish").getAttribute("aria-disabled")).toBe("false");
+  expect(await liveSessions(db)).toBe(before);
+  expect(stored().timer.kind).toBe("rest");
+});
+
+test("a press shorter than the hold raises no dialog", async () => {
+  await openSession();
+  const confirm = vi.fn();
+  vi.stubGlobal("confirm", confirm);
+  await pressFinish(799);
+  expect(confirm).not.toHaveBeenCalled();
 });

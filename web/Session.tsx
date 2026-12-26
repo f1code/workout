@@ -1,4 +1,4 @@
-import { type FocusEvent, type Ref, useEffect, useRef, useState } from "react";
+import { type FocusEvent, type MouseEvent, type PointerEvent, type Ref, useEffect, useRef, useState } from "react";
 import type { Exercise, LoggedSet, Session } from "../core/schema.ts";
 import { HowToButton, HowToSheet } from "./HowTo.tsx";
 import { BackButton, ExerciseGroups, SaveError } from "./Setup.tsx";
@@ -7,6 +7,7 @@ import {
   hasLoggedSets,
   libraryOf,
   loggedCount,
+  loggedTotal,
   minutesLeft,
   nextOpen,
   openCount,
@@ -23,6 +24,7 @@ import { TimerBar } from "./TimerBar.tsx";
 import { startWork, type Timer } from "./timer.ts";
 
 const SCREEN_ON_MS = 15 * 60 * 1000;
+const HOLD_MS = 800;
 
 /** `texts`: set once the user types. `tried`: the user checked the row with an invalid value. */
 type Draft = { texts?: SetTexts; tried?: boolean };
@@ -40,10 +42,11 @@ type SessionProps = {
   onTimer: (timer: Timer | undefined) => void;
   onStop: () => void;
   onFinish: () => void;
+  onDiscard: () => void;
 };
 
 export function SessionScreen(props: SessionProps) {
-  const { docs, session, updatedAt, timer, now, saveError, finishing, onLog, onTimer, onStop, onFinish } = props;
+  const { docs, session, updatedAt, timer, now, saveError, finishing, onLog, onTimer, onStop, onFinish, onDiscard } = props;
   const { exercises } = session;
   const [current, setCurrent] = useState(() => exercises.find(openCount)?.exerciseId);
   // Here, not in the card: drafts survive its collapse.
@@ -73,14 +76,35 @@ export function SessionScreen(props: SessionProps) {
     if (lost && document.activeElement === document.body) (nameRef.current ?? finishRef.current!).focus();
   });
 
-  function finish() {
-    if (finishing) return;
+  const hasLog = hasLoggedSets(session);
+  const hold = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The last press on Finish raised the discard dialog. */
+  const held = useRef(false);
+  const endHold = () => clearTimeout(hold.current);
+  // Back during a hold must not raise the dialog on Home.
+  useEffect(() => endHold, []);
+
+  // A timer, not the press length at the click: phones may send no click after a hold.
+  function startHold(event: PointerEvent) {
+    // A second finger restarts the hold.
+    endHold();
+    held.current = false;
+    if (!hasLog || finishing || event.button !== 0) return;
+    hold.current = setTimeout(() => {
+      held.current = true;
+      const logged = loggedTotal(session);
+      if (confirm(`Discard session? ${logged} logged ${logged === 1 ? "set" : "sets"} will not count.`)) onDiscard();
+    }, HOLD_MS);
+  }
+
+  function finish(event: MouseEvent) {
+    // A mouse release after a hold clicks. Detail 0 is a keyboard click: no pointerdown reset `held`.
+    if (finishing || (held.current && event.detail)) return;
     const open = exercises.reduce((sum, e) => sum + openCount(e), 0);
     if (open && !confirm(`Finish? ${open} ${open === 1 ? "set" : "sets"} not logged.`)) return;
     onFinish();
   }
 
-  const hasLog = hasLoggedSets(session);
   return (
     <main
       onFocus={(event: FocusEvent) => (focused.current = event.target)}
@@ -137,7 +161,19 @@ export function SessionScreen(props: SessionProps) {
       <div className="actions">
         <div className="start-row">
           <BackButton />
-          <button ref={finishRef} className="btn btn-primary" disabled={!hasLog} aria-disabled={finishing} onClick={finish}>
+          <button
+            ref={finishRef}
+            className="btn btn-primary"
+            disabled={!hasLog}
+            aria-disabled={finishing}
+            onClick={finish}
+            onPointerDown={startHold}
+            onPointerUp={endHold}
+            onPointerLeave={endHold}
+            onPointerCancel={endHold}
+            // Android opens a menu on a long press.
+            onContextMenu={(event) => event.preventDefault()}
+          >
             {hasLog ? "Finish" : "Finish (no sets logged)"}
           </button>
         </div>
