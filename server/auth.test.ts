@@ -101,9 +101,10 @@ async function enroll(token: string, key = passkey(), ceremony?: Ceremony) {
   return { key, res };
 }
 
+const signInOptions = async () => (await post("/api/sign-in/options")).json();
+
 async function signIn(key: ReturnType<typeof passkey>, ceremony?: Ceremony) {
-  const options = await (await post("/api/sign-in/options")).json();
-  return post("/api/sign-in", key.assert(options, ceremony));
+  return post("/api/sign-in", key.assert(await signInOptions(), ceremony));
 }
 
 test("the script's link enrolls a discoverable passkey and signs in", async () => {
@@ -131,9 +132,9 @@ test("the script's link enrolls a discoverable passkey and signs in", async () =
   );
   expect((await session(cookieOf(res))).status).toBe(200);
 
-  const signInOptions = await (await post("/api/sign-in/options")).json();
-  expect(signInOptions).toMatchObject({ rpId: "workout.test", userVerification: "preferred" });
-  expect(signInOptions.allowCredentials).toBeUndefined();
+  const requestOptions = await signInOptions();
+  expect(requestOptions).toMatchObject({ rpId: "workout.test", userVerification: "preferred" });
+  expect(requestOptions.allowCredentials).toBeUndefined();
   const signedIn = await signIn(key);
   expect(signedIn.status).toBe(200);
   expect(await signedIn.json()).toEqual({ user });
@@ -170,9 +171,39 @@ test("a second enrollment replaces the passkey and ends the account's sessions",
   expect((await session(cookieOf(other.res))).status).toBe(200);
 });
 
+/** Runs `change` once, while the server verifies the next passkey response. */
+function duringVerification(change: () => void) {
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  return vi.spyOn(crypto.subtle, "digest").mockImplementationOnce((...args) => {
+    change();
+    return digest(...args);
+  });
+}
+
+test("a passkey replaced during its verification opens no session", async () => {
+  const { key } = await enroll(tokenOf("jon"));
+  const sessions = count("sessions");
+  const { id } = key.assert({ challenge: "" });
+  const spy = duringVerification(() => db.prepare("DELETE FROM passkeys WHERE id = ?").run(id));
+  expect((await signIn(key)).status).toBe(401);
+  expect(spy).toHaveBeenCalled();
+  spy.mockRestore();
+  expect(count("sessions")).toBe(sessions);
+});
+
+test("a link used during the verification registers nothing", async () => {
+  const token = tokenOf("kim");
+  const [passkeys, sessions] = [count("passkeys"), count("sessions")];
+  const spy = duringVerification(() => db.exec("DELETE FROM enrollments"));
+  expect((await enroll(token)).res.status).toBe(410);
+  expect(spy).toHaveBeenCalled();
+  spy.mockRestore();
+  expect([count("passkeys"), count("sessions")]).toEqual([passkeys, sessions]);
+});
+
 test("a challenge works once, and only from this origin", async () => {
   const { key } = await enroll(tokenOf("eve"));
-  const options = await (await post("/api/sign-in/options")).json();
+  const options = await signInOptions();
   expect((await post("/api/sign-in", key.assert(options))).status).toBe(200);
   expect((await post("/api/sign-in", key.assert(options))).status).toBe(400);
   expect((await post("/api/sign-in", key.assert({ challenge: "bWFkZS11cA" }))).status).toBe(400);
@@ -182,7 +213,7 @@ test("a challenge works once, and only from this origin", async () => {
 
   const stranger = passkey();
   const { id } = key.assert(options);
-  const forged = { ...stranger.assert(await (await post("/api/sign-in/options")).json()), id, rawId: id };
+  const forged = { ...stranger.assert(await signInOptions()), id, rawId: id };
   const refused = refusals.length;
   expect((await post("/api/sign-in", forged)).status).toBe(400);
   // Nothing malformed, so nothing thrown: the signature itself failed.
@@ -192,7 +223,7 @@ test("a challenge works once, and only from this origin", async () => {
 
 test("a challenge expires after five minutes", async () => {
   const { key } = await enroll(tokenOf("ida"));
-  const [early, late] = [await (await post("/api/sign-in/options")).json(), await (await post("/api/sign-in/options")).json()];
+  const [early, late] = [await signInOptions(), await signInOptions()];
   const issued = Date.now();
   const clock = vi.spyOn(Date, "now").mockReturnValue(issued + 4 * 60_000);
   expect((await post("/api/sign-in", key.assert(early))).status).toBe(200);

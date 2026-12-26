@@ -23,10 +23,10 @@ type Body = Record<string, unknown>;
 
 export function openDb(file: string): DatabaseSync {
   const db = new DatabaseSync(file);
-  // WAL and the timeout: enroll.ts writes from a second process.
+  // WAL and the timeout: enroll.ts writes from a second process. Timeout first: the switch to WAL takes a lock.
   db.exec(`
-    PRAGMA journal_mode = WAL;
     PRAGMA busy_timeout = 5000;
+    PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL UNIQUE,
