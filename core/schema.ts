@@ -157,6 +157,10 @@ export type Cycle = z.infer<typeof Cycle>;
 export const SessionMinutes = z.int().min(15).max(120);
 const EpochMs = z.int().nonnegative();
 
+/** `value`: reps or seconds, by the exercise's `measure`; one side only for per-side exercises. */
+export const LoggedSet = z.strictObject({ value: Count, weightKg: z.number().positive().nullable() });
+export type LoggedSet = z.infer<typeof LoggedSet>;
+
 export const Session = z.strictObject({
   startedAt: EpochMs,
   finishedAt: EpochMs.nullable(),
@@ -180,10 +184,17 @@ export const Session = z.strictObject({
         sets: Count,
         target: Count,
         restSec: z.int().nonnegative(),
+        /** One entry per set row; null = not logged. */
+        log: z.array(LoggedSet.nullable()).min(1),
       }),
     )
     .min(1),
   removed: z.array(Id),
+  /** Frozen at finish: later estimate changes must not move the cycle position. */
+  trainedMinutes: z.number().nonnegative().nullable(),
+}).refine(({ finishedAt, trainedMinutes }) => (finishedAt === null) === (trainedMinutes === null), {
+  path: ["trainedMinutes"],
+  error: "must be null exactly when finishedAt is null",
 });
 export type Session = z.infer<typeof Session>;
 

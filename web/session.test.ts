@@ -2,15 +2,26 @@ import { IDBFactory } from "fake-indexeddb";
 import { expect, test, vi } from "vitest";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import { pick } from "../core/picker.ts";
+import type { LoggedSet, Session } from "../core/schema.ts";
 import {
   type CycleDoc,
   doseText,
+  finish,
   lastMinutes,
+  libraryOf,
   liveCycle,
+  nextOpen,
   parseMinutes,
+  parseSet,
   pickInput,
+  positionIn,
+  prefill,
+  previousLog,
+  type SessionExercise,
   sessionChange,
+  setText,
   unfinishedSession,
+  withLog,
 } from "./session.ts";
 import { type Change, Doc, openDb, put, readAll, type StoredDoc } from "./store.ts";
 import { parse } from "./transfer.ts";
@@ -34,6 +45,25 @@ function start(docs: StoredDoc[], removed: string[] = [], minutes = 30) {
 
 const stored = (change: Change, over: Partial<StoredDoc> = {}) =>
   ({ ...change, updatedAt: NOW, deleted: false, unsent: true, ...over }) as StoredDoc;
+
+const set = (value: number, weightKg: number | null = null): LoggedSet => ({ value, weightKg });
+
+const row = (exerciseId: string, log: SessionExercise["log"]): SessionExercise => ({
+  exerciseId,
+  slot: "strength",
+  anchor: true,
+  sets: 3,
+  target: 8,
+  restSec: 60,
+  log,
+});
+
+/** A session finished at `startedAt` + 1. */
+function finished(docs: StoredDoc[], startedAt: number, exercises: SessionExercise[]) {
+  const { change } = start(docs);
+  const body = finish({ ...change.body, startedAt, exercises }, libraryOf(docs), startedAt + 1);
+  return stored({ ...change, body });
+}
 
 test("pick input takes the newest live cycle and its live prescriptions only", () => {
   const [older, newer, deleted] = [fixtureDocs(1), fixtureDocs(2), fixtureDocs(3)];
@@ -72,7 +102,11 @@ test("a session keeps its pick input, the remaining exercises and this proposal'
   expect(change.body.exercises).toEqual(
     all
       .filter(({ exerciseId }) => exerciseId !== gone)
-      .map(({ estimatedSeconds, ...exercise }) => ({ ...exercise, restSec: rest.get(exercise.exerciseId) })),
+      .map(({ estimatedSeconds, ...exercise }) => ({
+        ...exercise,
+        restSec: rest.get(exercise.exerciseId),
+        log: Array(exercise.sets).fill(null),
+      })),
   );
 });
 
@@ -87,14 +121,16 @@ test("a session doc passes the schema and survives the store", async () => {
   expect(Doc.safeParse({ ...doc, id: "session:1" }).success).toBe(false);
 });
 
-test("start reuses the id of a live unfinished session only", () => {
+test("start reuses the id of a live unfinished session without logged sets only", () => {
   const docs = fixtureDocs();
   const { change } = start(docs);
   const idAfter = (session: StoredDoc) => start([...docs, session]).change.id;
 
   expect(idAfter(stored(change))).toBe(change.id);
   expect(idAfter(stored(change, { deleted: true }))).not.toBe(change.id);
-  const finished = stored({ ...change, body: { ...change.body, finishedAt: NOW + 9 } });
+  const { exerciseId } = change.body.exercises[0]!;
+  expect(idAfter(stored({ ...change, body: withLog(change.body, exerciseId, [set(8)]) }))).not.toBe(change.id);
+  const finished = stored({ ...change, body: finish(change.body, [], NOW + 9) });
   expect(unfinishedSession([finished])).toBeUndefined();
   expect(idAfter(finished)).not.toBe(change.id);
 });
@@ -129,4 +165,92 @@ test.each([
   [3, 30, "duration", false, "3 sets of 30 s"],
 ] as const)("dose: %i × %i %s", (sets, target, measure, perSide, text) => {
   expect(doseText({ sets, target }, { measure, perSide })).toBe(text);
+});
+
+test("finished sessions give history and position; other cycles count for history only", () => {
+  const docs = fixtureDocs();
+  const cycle = liveCycle(docs)!;
+  const mine = finished(docs, 1, [row("pull-up", [set(5), null, set(7)]), row("single-leg-rdl", [null])]);
+  const other = finished(docs, 2, [row("pull-up", [set(6)]), row("gone", [null])]);
+  if (mine.kind !== "session" || other.kind !== "session") throw new Error("no session");
+  other.body.pick.state.cycleId = "cycle:other";
+  const unfinished = start(docs).change;
+  unfinished.body.exercises = [row("pull-up", [set(9)])];
+  const all = [...docs, mine, other, stored(unfinished)];
+
+  // 2 sets × (6 reps × 3 s + 60 s rest) + 45 s
+  expect(mine.body.trainedMinutes).toBeCloseTo(201 / 60);
+  expect(positionIn(all, cycle.id)).toBe(mine.body.trainedMinutes);
+  expect(pickInput(all, cycle, NOW, 7)).toMatchObject({
+    cyclePosition: mine.body.trainedMinutes,
+    history: [
+      { startedAt: 2, exercises: [{ exerciseId: "pull-up", slot: "strength", sets: [6] }] },
+      {
+        startedAt: 1,
+        exercises: [
+          { exerciseId: "pull-up", slot: "strength", sets: [5, 7] },
+          { exerciseId: "single-leg-rdl", slot: "strength", sets: [] },
+        ],
+      },
+    ],
+  });
+});
+
+test("previous sets come from the latest finished session that logged the exercise", () => {
+  const docs = fixtureDocs();
+  const log = [set(5), null];
+  const all = [...docs, finished(docs, 1, [row("pull-up", [set(1)])]), finished(docs, 2, [row("pull-up", log)])];
+  expect(previousLog([...all, finished(docs, 3, [row("pull-up", [null])])], "pull-up")).toEqual(log);
+  expect(previousLog(all, "single-leg-rdl")).toEqual([]);
+});
+
+test("weight prefill: highest-numbered set of this session, else the same set last time, else blank", () => {
+  const last = [set(8, 10), set(8, 12)];
+  const weight = (log: SessionExercise["log"], previous: SessionExercise["log"], index: number) =>
+    prefill({ log, target: 8 }, previous, index);
+  expect(weight([set(6, 20), set(6, 22.5), null], last, 2)).toEqual({ weight: "22.5", value: "8" });
+  expect(weight([null, null, null], last, 1)).toEqual({ weight: "12", value: "8" });
+  expect(weight([null, null, null], last, 2)).toEqual({ weight: "", value: "8" });
+});
+
+test.each([
+  ["22,5", "8", { weightKg: 22.5, value: 8 }],
+  [" 10. ", " 8 ", { weightKg: 10, value: 8 }],
+  [".5", "1200", { weightKg: 0.5, value: 1200 }],
+  ["0", "0", {}],
+  ["", "", {}],
+  ["-1", "8.5", {}],
+  ["1e2", "1e2", {}],
+  ["1,000.5", "0x8", {}],
+  ["9".repeat(400), "9".repeat(400), {}],
+])("weight %j and reps %j give %j", (weight, value, parsed) => {
+  expect(parseSet({ weight, value }, "weight_reps")).toEqual({ weightKg: undefined, value: undefined, ...parsed });
+});
+
+test("measures without weight ignore the weight text", () => {
+  expect(parseSet({ weight: "", value: "30" }, "duration")).toEqual({ weightKg: null, value: 30 });
+});
+
+test("next exercise: first open one below, else first open one above", () => {
+  const [open, full] = [[set(1), null], [set(1)]];
+  expect(nextOpen([row("a", open), row("b", full), row("c", full), row("d", open)], "b")).toBe("d");
+  expect(nextOpen([row("a", open), row("b", open), row("c", full)], "c")).toBe("a");
+  expect(nextOpen([row("a", full), row("b", full)], "b")).toBeUndefined();
+});
+
+test.each([
+  [set(8, 10), "weight_reps", "10 × 8"],
+  [set(8), "reps", "8"],
+  [set(30), "duration", "30 s"],
+] as const)("last value %j as %s", (logged, measure, text) => {
+  expect(setText(logged, measure)).toBe(text);
+});
+
+test("trained minutes are null exactly while the session is unfinished", () => {
+  const { change } = start(fixtureDocs());
+  const valid = (over: Partial<Session>) =>
+    Doc.safeParse({ ...change, updatedAt: 1, deleted: false, body: { ...change.body, ...over } }).success;
+  expect(valid({ finishedAt: 9, trainedMinutes: 0 })).toBe(true);
+  expect(valid({ finishedAt: 9 })).toBe(false);
+  expect(valid({ trainedMinutes: 3 })).toBe(false);
 });

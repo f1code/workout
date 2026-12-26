@@ -90,8 +90,11 @@ describe("backup", () => {
         startedAt: 1,
         finishedAt,
         pick: { state: { cycleId: "cycle:x", cyclePosition: 0, minutes: 30 }, now: 1, seed: 1, pickerVersion: 1 },
-        exercises: [{ exerciseId: "pull-up", slot: "strength", anchor: true, sets: 3, target: 5, restSec: 90 }],
+        exercises: [
+          { exerciseId: "pull-up", slot: "strength", anchor: true, sets: 3, target: 5, restSec: 90, log: [null] },
+        ],
         removed: [],
+        trainedMinutes: finishedAt && 0,
       },
     });
     const finished = await put(db, session(2));

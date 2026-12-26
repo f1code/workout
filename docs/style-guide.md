@@ -125,9 +125,9 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 ## Components
 
 **Button.** Min height `--target`, `--stroke` border, `--radius-control`, weight 600.
-- Primary: `--accent` fill, `--on-accent` text, `--accent-edge` border, height `--target-primary`, full width, `--text-l` at 800. One per screen, at the bottom. Session setup keeps it in a sticky bar, Back on its left.
+- Primary: `--accent` fill, `--on-accent` text, `--accent-edge` border, height `--target-primary`, full width, `--text-l` at 800. One per screen, at the bottom. Session setup keeps it in a sticky bar, Back on its left. Finish follows the last exercise in a session, not sticky, Back on its left: the timer bar takes the bottom edge.
 - Secondary: transparent, `--ink` border and text.
-- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Add a set.
+- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Add a set, Remove set.
 - Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
 - Pressed: `scale(0.97)` over `--fast`.
 
@@ -139,11 +139,13 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 
 **Error list.** Panel: `--danger-bg`, `--stroke` `--danger` border, `role="alert"`. Heading names the file and the count. One line says nothing was imported. Each item: JSON path in `--font-mono` `--danger`, message below in `--ink`, items split by a 1 px `--danger` rule. Import buttons stay under the panel.
 
-**Set row.** Grid `1.25rem 1fr 4.75rem 4rem 3rem`, gap `--space-2`: set number, last value (`--muted`), weight, reps, check. One header row labels the columns; each input also carries an `aria-label`.
-- Input: 48 px tall, `--surface`, `--stroke` `--border`, `--text-l` 700, centred, `inputmode="decimal"` or `"numeric"`.
+**Set row.** Grid `1.25rem 1fr 4rem 3.25rem 3rem`, gap `--space-2`: set number, last value (`--muted` `--text-s`), weight, reps, check. One header row labels the columns; each input also carries an `aria-label`.
+- Input: 48 px tall, no side padding, letter spacing −0.04em so "102.5" fits, `--surface`, `--stroke` `--border`, `--text-l` 700, centred, `inputmode="decimal"` or `"numeric"`.
 - Check: 48 × 48, `--surface` with `--border` edge; checked: `--accent` fill, `--accent-edge` border, `--on-accent` tick.
 - Checked row: inputs lose border and fill, values stay `--ink`.
-- `reps` and `duration` measures drop the weight column; do not leave a gap.
+- `reps` and `duration` measures drop the weight column: `1.25rem 1fr 4rem 3rem`. 1200 s needs the wider input.
+- At 320 px the last value may wrap.
+- Below the rows: Add a set, Remove set (quiet).
 
 **Collapsed exercise row.** Min height 56 px, 1 px `--line` below, name at 600, dose in `--muted` `--text-s`. The dose shows the target, not the range: "3 sets of 8 reps, each side", "3 sets of 30 s". In session setup the row ends in a quiet Remove button; a removed row keeps its place, name crossed out in `--muted`, button "Add back".
 
