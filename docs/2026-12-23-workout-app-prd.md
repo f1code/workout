@@ -93,7 +93,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 ### 6.5 Ban ("Never again")
 
-- N1 M "Never again" on any exercise (session menu, cycle review, finish screen) bans it at once, offline too. Optional reason: hurts, dislike, no equipment, too hard, boring.
+- N1 M "Never again" on any exercise (how-to sheet in a session, cycle review, finish screen) bans it at once, offline too. Optional reason: hurts, dislike, no equipment, too hard, boring.
 - N2 M The ban is a mark on the library exercise, with reason and date. It holds across cycles.
 - N3 M Banned exercises never return. Picker skips them; generation, revision and exercise requests receive the list with reasons and leave them out.
 - N4 M Lint rejects AI output naming a banned exercise. For reason `hurts`, the prompt also bars the same movement under another name.
@@ -108,7 +108,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 ### 6.6 Favorite
 
-- W1 M Star on any exercise (session menu, cycle review, finish screen): on or off, offline too.
+- W1 M Star on any exercise (how-to sheet in a session, cycle review, finish screen): on or off, offline too.
 - W2 M The mark sits on the library exercise and outlives cycles.
 - W3 M A favorite doubles the score of a rotating exercise, warmup or cooldown (§7); which anchors get picked stays the same. Phase, recovery guard, health hold and one-per-pattern still apply. A favorite stays rotating until the user makes it an anchor (V2).
 - W4 M `priority` belongs to AI; the user steers with favorites.
@@ -130,24 +130,24 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 - T5 M Per exercise before start: swap, remove.
 - T6 L Pin as planned session; the next start on any device offers it.
 - T7 M Start.
-- T8 M Swap offers up to 3 candidates ranked by picker score: same pattern first, then same slot with another pattern. Warmups and cooldowns: from their own slot. Main exercises: same pattern from any main slot. A candidate runs at `minSets` where its full sets do not fit, even past the minutes. It keeps the dose shown there, also after a change of minutes. A swap holds while its exercise is still proposed and the one swapped in is not; the last one can be undone. It changes today's session only.
+- T8 M Swap offers up to 3 candidates ranked by picker score: same pattern first, then same slot with another pattern. Warmups and cooldowns: from their own slot. Main exercises: same pattern from any main slot. A candidate runs at `minSets` where its full sets do not fit, even past the minutes. It keeps the dose shown there, also after a change of minutes. A swap holds while its exercise is still proposed and the one swapped in is not; the last one can be undone. It changes today's session only. Mid-session: only an exercise without logged sets; its open card holds the control. Exercises removed, swapped out or skipped are no candidates. The session minutes less the estimated time of the logged sets bound the sets.
 
 ### 6.9 Session run
 
 - L1 M Exercise list in order, current one expanded. Tapping a collapsed row expands it; checking the last set expands the next exercise.
 - L2 M `measure` drives inputs: `weight_reps` (weight + reps), `reps`, `duration`.
 - L3 M Set row: target, previous value, input prefilled with target, check.
-- L4 M Check starts rest timer for `restSec`, replacing a running rest; ±15 s and skip; no rest at 0 s or without open sets: the check then ends a running rest without a sound. Rest ends with sound and vibration. Timer and session clock sit in a sticky bottom bar. A locked phone or another app in front may mute the sound; the iPhone silent switch does. iPhones do not vibrate.
+- L4 M Check starts rest timer for `restSec`, replacing a running rest; ±15 s and skip; no rest at 0 s or without open sets: the check then ends a running rest without a sound, as does a skip that leaves no open set. Rest ends with sound and vibration. Timer and session clock sit in a sticky bottom bar. A locked phone or another app in front may mute the sound; the iPhone silent switch does. iPhones do not vibrate.
 - L5 M Duration sets: countdown with start/stop; logs actual seconds. 5 s lead-in before each run. Per side: one start runs both sides, side two as long as side one, and logs one value.
 - L6 M Per-side exercises show "each side".
 - L7 M Add or remove a set.
-- L8 M Per-exercise menu: how-to, swap, skip, favorite, never again.
+- L8 M The how-to sheet of the open card (H1) also holds the actions on its exercise: swap, skip, favorite, never again. A harder variant's sheet does not. Skip drops the open sets and keeps the logged ones; the row stays, with "Add back". Swap and skip stop a countdown of that exercise, which logs nothing; a rest keeps running.
 - L9 L Add an exercise from the cycle.
 - L10 M Adjust remaining time mid-session ("10 min left", "+10 min"): app trims or extends the remaining list (§7).
 - L11 M Session clock and remaining estimate visible.
-- L12 M Screen stays on, until 15 min pass without a logged change or a timer.
-- L13 M Session survives app close and resumes on the device that started it. Idle for 12 hours, it closes as of the last change and keeps the logged sets. Without logged sets it stays open; Start overwrites it.
-- L14 M Finish at any point; unfinished exercises count as skipped. Home discards an unfinished session after a confirm; its logged sets do not count.
+- L12 M Screen stays on, until 15 min pass without a logged set, a swap, a skip or a timer.
+- L13 M Session survives app close and resumes on the device that started it. Idle for 12 hours, it closes as of the last change and keeps the logged sets. Without logged sets it stays open; Start overwrites it. A swap, before start or mid-session, or a skip keeps it resumable for 12 hours after the last change.
+- L14 M Finish at any point; unfinished exercises count as skipped; the session doc marks only those the user skipped. Home discards an unfinished session after a confirm; its logged sets do not count.
 - L15 M First time on a weighted exercise: weight blank, user enters it.
 
 ### 6.10 Progression (no AI)
@@ -420,7 +420,7 @@ Decided 2026-12-25; see `docs/adr/`. Hosting (image, Dokku app) ships with the M
 - Push: `POST /api/docs` with `{docs}`, at most 1 MB, answers 204. It stores all docs or, when one is malformed (400), none. A doc replaces the stored one only when its `updatedAt` is later (S3); others are skipped without error.
 - Pull: `GET /api/docs?cursor=N` answers `{docs, cursor}`: docs with `seq > N`, deleted ones and the device's own included, and the user's highest `seq`. No paging.
 - Push and pull need the header `X-User`: the user id in `localStorage`. The server answers 401 when it differs from the sign-in session's user, as after someone else enrolls in the same browser. Neither renews the sign-in session.
-- Session doc keeps pick input `{state, now, seed, pickerVersion}` and its trained minutes; `state` is `{cycleId, cyclePosition, minutes}`: references, no snapshot; each logged exercise keeps its `restSec`, so trained minutes stay computable after a revision drops the prescription. `trainedMinutes` is null until `finishedAt` is set, then frozen. Each exercise has `log`: one `{value, weightKg}` per set row, null = not logged; `value` is reps or seconds, `weightKg` is null without weight. Each exercise also keeps its `weightKg` target (null = none, or the user enters it), the `range` it is logged under and `suggestHarder`, so sync or a reload mid-session moves no target. The three are optional: older sessions lack them. Three more are present only when not empty: `pick.shown` (the main picks of each proposal a reshuffle replaced), `pick.leftOut` (the exercises removed or swapped out before a reshuffle) and `swaps` (`{from, to}` in order). `removed` holds ids after the swaps. Replay: pick without `leftOut`, apply `swaps`, drop `removed`. Feedback doc keeps a full replay snapshot.
+- Session doc keeps pick input `{state, now, seed, pickerVersion}` and its trained minutes; `state` is `{cycleId, cyclePosition, minutes}`: references, no snapshot; each logged exercise keeps its `restSec`, so trained minutes stay computable after a revision drops the prescription. `trainedMinutes` is null until `finishedAt` is set, then frozen. Each exercise has `log`: one `{value, weightKg}` per set row, null = not logged; `value` is reps or seconds, `weightKg` is null without weight. Each exercise also keeps its `weightKg` target (null = none, or the user enters it), the `range` it is logged under and `suggestHarder`, so sync or a reload mid-session moves no target. The three are optional: older sessions lack them. `skipped` is true on an exercise the user skipped, absent otherwise; its `log` keeps the nulls. Three more are present only when not empty: `pick.shown` (the main picks of each proposal a reshuffle replaced), `pick.leftOut` (the exercises removed or swapped out before a reshuffle) and `swaps` (`{from, to}` in order, before start and mid-session; swapping back drops the entry). `removed` holds ids after the swaps. Replay: pick without `leftOut`, apply `swaps`, drop `removed`. Feedback doc keeps a full replay snapshot.
 - The running timer sits in `localStorage`, tagged with the session's `startedAt`; it never syncs.
 - Four LLM operations. Generate (with optional question round), revise and request exercise share one schema; equipment conversion (A6) has its own, `ProfileReply`. Server builds the prompt, calls the model, lints, retries (P6) and enforces allowlist and limits (P9, E10).
 - LLM operations run as jobs, detached from the request: POST returns a job id, client polls (P3). Dokku nginx cuts requests at 60 s (`proxy-read-timeout`; GradeBee task 200). Pending proposals live in a `jobs` table outside `docs`, so a rejected one leaves nothing (P8).

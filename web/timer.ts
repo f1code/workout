@@ -1,8 +1,7 @@
 import { z } from "zod";
 import type { Session } from "../core/schema.ts";
-import { hasLoggedSets, loggedCount, openCount, type SessionDoc, type SessionExercise, withLog } from "./session.ts";
+import { hasLoggedSets, IDLE_MS, loggedCount, openCount, type SessionDoc, type SessionExercise, withLog } from "./session.ts";
 
-const IDLE_MS = 12 * 3600 * 1000;
 const LEAD_IN_MS = 5_000;
 /** Later than this, the app was suspended and a beep would mislead. */
 const LATE_MS = 2_000;
@@ -56,7 +55,7 @@ export function shiftRest(endsAt: number, seconds: number, now: number): Timer |
 }
 
 const runningSet = ({ exercises }: Session, { exerciseId, index }: Work) =>
-  exercises.find((e) => e.exerciseId === exerciseId)?.log[index];
+  exercises.find((e) => e.exerciseId === exerciseId && !e.skipped)?.log[index];
 
 /** The unfinished session and its timer. */
 export type Run = { doc: SessionDoc; timer: Timer | undefined };
@@ -70,6 +69,12 @@ export function logSets({ doc, timer }: Run, exerciseId: string, log: SessionExe
   if (!checked) return withTimer(timer?.kind === "rest" ? timer : undefined);
   const rests = before.restSec && body.exercises.some(openCount);
   return withTimer(rests ? { kind: "rest", endsAt: at + before.restSec * 1000 } : undefined);
+}
+
+/** After a swap, a skip or an add back. A countdown of an exercise gone or skipped stops and logs nothing. */
+export function applyEdit({ doc, timer }: Run, body: Session, at: number): Run {
+  const runs = timer?.kind === "work" ? runningSet(body, timer) === null : body.exercises.some(openCount);
+  return { doc: { ...doc, body, updatedAt: at }, timer: runs ? timer : undefined };
 }
 
 export function applyStep(run: Run, { at, seconds, timer: next }: Step): Run {

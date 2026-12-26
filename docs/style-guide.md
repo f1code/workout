@@ -130,7 +130,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Link drawn as a button (Watch video): secondary, no underline.
 - Reshuffle: secondary, full width, session setup, between the status line and the exercises. Invalid minutes: disabled, "Reshuffle (check minutes)". When the new session has no new main exercise, the status line says "About 28 min. Reshuffle found no other main exercise."
 - Start set: secondary, full width of the card, below the set rows. Names the first open row ("Start set 2"). `duration` only; hidden while a countdown runs.
-- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Discard session, Sign out, Add a set, Remove set, Past sets, Swap, Remove.
+- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Discard session, Sign out, Add a set, Remove set, Past sets, Swap, Remove, Add back.
 - Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
 - Pressed: `scale(0.97)` over `--fast`.
 
@@ -161,6 +161,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - No candidate: Swap is disabled and reads "No swap".
 - A swapped-in exercise takes the row's place.
 - A removed row keeps its place, name crossed out in `--muted`, one button: "Add back".
+- A row skipped in a session looks the same, without underline. Below the name in `--muted` `--text-s`: "Skipped" or "Skipped, 1 of 3 sets logged". Add back opens its card.
 
 **Exercise name.** Underlined = opens the how-to sheet: the setup row (name and dose are one button), the open card's title and its harder variant, a session detail's row (name and sets are one button) and the title of past sets, min height `--target`. A removed row keeps underline and line-through. A collapsed session row has no underline: its tap expands the row.
 
@@ -173,6 +174,9 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 **How-to sheet.** Native `<dialog>` at the bottom edge, max 30 rem wide, max 85dvh high, `--surface`, top corners `--radius-surface`, backdrop black at 50%.
 - Exercise name, then Setup, Steps, Cues, Mistakes; headings `--text-m` 600. An empty section is left out.
 - Text scrolls. Footer stays: Close, Watch video, both secondary. No yellow: the sheet has no primary action.
+- From the open card the footer also holds Swap and Skip, secondary, equal width, above Close and Watch video. Not for its harder variant.
+- Swap and Skip that cannot act stay and say why: "Swap (sets logged)", "No swap", "Skip (all sets logged)".
+- Swap closes the how-to before the swap sheet opens. After Skip the next open card takes the focus; without one, Finish; with Finish disabled, the screen title.
 - Close, Esc, a backdrop tap and the back gesture close it; focus returns to the name.
 - Slides in over `--slow`, closes at once.
 - May cover the timer bar.
@@ -182,6 +186,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Footer: Close. On a swapped row also "Swap back to Pull-up" (secondary): undoes that row's last swap.
 - No how-to from here: one sheet at a time.
 - Focus returns to the row's Swap button.
+- In a session Swap in the how-to sheet opens it. The new exercise's card opens and its name takes the focus; Close returns the focus to the name. "Swap back" shows until a set is logged. A countdown that logs a set under the sheet closes it.
 
 **Sign-in screen.** Title "Workout", one line of text, primary "Sign in" at the bottom. No input: the passkey names the user. An error shows above the button as plain text with `role="alert"`, no `--danger`.
 
@@ -193,7 +198,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 
 **Sign out.** Quiet, last on Home, on "Getting your data" and on "No cycle yet". The app syncs, label "Sign out (please wait)", then the browser's own confirm asks: "Sign out? This deletes all workout data on this device." It adds "2 changes are not on the server and will be lost." and "The session in progress will be lost." when true. A failure shows under the button: without a connection it says nothing was deleted; any other adds Reload.
 
-**Resume banner.** Home, above "Resume workout", while a session is unfinished and has a logged set or a running timer. "Session in progress" at 600, below it "5 of 14 sets logged, started 18:05" in `--muted` `--text-s`. No card, no fill. While it shows, Discard session (quiet) sits between "Resume workout" and "View history". Its dialog: "Discard session? 5 logged sets will not count.", or "Discard session? No sets logged."
+**Resume banner.** Home, above "Resume workout", while a session is unfinished and has a logged set or a running timer, or for 12 hours after a swap or a skip. "Session in progress" at 600, below it "5 of 14 sets logged, started 18:05" in `--muted` `--text-s`. The total leaves out the open sets of skipped exercises. No card, no fill. While it shows, Discard session (quiet) sits between "Resume workout" and "View history". Its dialog: "Discard session? 5 logged sets will not count.", or "Discard session? No sets logged."
 
 **Home buttons.** In order: Start or Resume workout (primary), Discard session (quiet, see Resume banner), View history (secondary), Export data, Sign out (quiet).
 
@@ -212,7 +217,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 **Past sets.** Exercise name as title. "Best set" with its date: heaviest weight, then most reps or seconds; in a tie, the first. Below, one row per session with a logged set, newest first: date and time at 600, sets as in the session detail. None: "No sets logged yet."
 
 **Timer bar.** `position: sticky; bottom: 0`, full column width, bottom padding `--space-3`. The browser reserves its height. The bar takes the free space of a short session, so Finish keeps its place when the bar grows. `scroll-padding-bottom` has one rule per bar state: measure again when the bar changes.
-- Between rests: `--surface`, `--stroke` `--line` top border, one line: session clock left ("24:10", "1:04:10"), "About 16 min left" right, `--text-s` 600. Without open sets: "All sets logged".
+- Between rests: `--surface`, `--stroke` `--line` top border, one line: session clock left ("24:10", "1:04:10"), "About 16 min left" right, `--text-s` 600. Without open sets: "No sets left".
 - Resting: whole bar turns `--accent` with `--on-accent` text. Adds "Rest" and the countdown at `--text-num` on the left; −15 s, +15 s and Skip (secondary buttons, `--on-accent` border) on the right.
 - Countdown: same yellow bar. Label "Get ready", "Set 2", "Set 2, first side" or "Set 2, second side", time at `--text-num`, Stop on the right.
 - At 320 px the rest buttons wrap below the time.

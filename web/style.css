@@ -106,6 +106,7 @@ a.btn { display: grid; place-items: center; text-align: center; text-decoration:
 .rows > li > div { min-width: 0; overflow-wrap: anywhere; }
 .rows .btn { flex-shrink: 0; padding: 0 var(--space-2); }
 .row-actions { display: flex; margin-left: auto; }
+.row-text { flex: 1 1 10rem; }
 .row-name { font-weight: 600; }
 del { color: var(--muted); }
 .row-toggle {
@@ -221,7 +222,8 @@ html:has(dialog[open]) { overflow: hidden; }
 .sheet-actions .btn { padding-block: var(--space-2); line-height: 1.2; }
 .candidate { display: grid; align-content: center; padding-block: var(--space-2); line-height: 1.4; text-align: left; }
 .candidate .muted { font-weight: 400; }
-.sheet-actions { padding: var(--space-3) var(--space-4) max(var(--space-3), env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.sheet-choices { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.sheet-actions { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4) max(var(--space-3), env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 
 .position-now { display: flex; align-items: baseline; gap: var(--space-2); }
 .position-track { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-1); margin-top: var(--space-3); }

@@ -47,6 +47,7 @@ function render(exercises: Exercises, before: Exercises = [], over: Over = {}, c
     saveError: undefined,
     finishing: false,
     onLog() {},
+    onEdit() {},
     onTimer() {},
     onStop() {},
     onFinish() {},
@@ -142,4 +143,14 @@ test("the rest bar counts down, with buttons to shift and skip", () => {
   expect(html).toMatch(/<p>Rest<\/p><p class="num" role="timer">1:30</);
   const buttons = html.slice(html.indexOf('role="timer"')).matchAll(/<button[^>]*>([^<]*)</g);
   expect([...buttons].map((m) => m[1])).toEqual(["−15 s", "+15 s", "Skip"]);
+});
+
+test("a skipped row keeps its place, tells its logged sets and offers Add back only", () => {
+  const skipped = { ...exercise("pull-up", [{ value: 5, weightKg: null }, null, null]), skipped: true as const };
+  const html = render([skipped, exercise("single-leg-rdl", [null])]);
+  expect(html).toMatch(/<del class="row-name">Pull-up<\/del><span[^>]*>Skipped, 1 of 3 sets logged</);
+  expect(html).toMatch(/<button[^>]*aria-label="Add back Pull-up"[^>]*>Add back</);
+  expect(html.match(/<li class="card">.*/s)![0]).toContain("Single-leg Romanian deadlift");
+  expect(render([{ ...skipped, log: [null] }])).toMatch(/>Skipped</);
+  expect(render([{ ...skipped, log: [null] }])).toContain("No sets left");
 });

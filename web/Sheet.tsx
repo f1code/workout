@@ -4,11 +4,13 @@ type SheetProps = {
   title: string;
   /** Beside Close. */
   action: ReactNode;
+  /** Above Close, side by side. */
+  choices?: ReactNode;
   onClose: () => void;
   children: ReactNode;
 };
 
-export function Sheet({ title, action, onClose, children }: SheetProps) {
+export function Sheet({ title, action, choices, onClose, children }: SheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const pressedBackdrop = useRef(false);
@@ -40,23 +42,29 @@ export function Sheet({ title, action, onClose, children }: SheetProps) {
           </h2>
           {children}
         </div>
-        <div className="sheet-actions start-row">
-          <CloseButton className="btn">Close</CloseButton>
-          {action}
+        <div className="sheet-actions">
+          {choices && <div className="sheet-choices">{choices}</div>}
+          <div className="start-row">
+            <CloseButton className="btn">Close</CloseButton>
+            {action}
+          </div>
         </div>
       </div>
     </dialog>
   );
 }
 
-type CloseProps = { className: string; onPick?: () => void; children: ReactNode };
+type CloseProps = { className: string; disabled?: boolean; onPick?: () => void; children: ReactNode };
 
 /** Closes the sheet around it. */
-export function CloseButton({ className, onPick, children }: CloseProps) {
+export function CloseButton({ className, disabled, onPick, children }: CloseProps) {
   return (
     <button
       className={className}
+      // Not disabled: that drops the focus when a countdown disables it.
+      aria-disabled={disabled}
       onClick={(event) => {
+        if (disabled) return;
         onPick?.();
         // Unmounting the dialog instead would not return the focus.
         event.currentTarget.closest("dialog")!.close();

@@ -45,7 +45,7 @@ One of three equal parts of a cycle, each with its own emphasis.
 _Avoid_: Block, stage, week
 
 **Trained minutes**:
-Estimated time of the sets the user logged. Idle time and skipped exercises earn none.
+Estimated time of the sets the user logged. Idle time and open sets earn none, skipped or not.
 _Avoid_: Session duration, clock time
 
 **Exposure**:
@@ -65,7 +65,9 @@ Replacing an exercise in today's session with another. Nothing lasting changes.
 _Avoid_: Substitute, replace (a replacement follows a ban)
 
 **Skip**:
-Leaving a session exercise undone, with no replacement.
+Leaving a session exercise undone, or its open sets, with no replacement. Logged sets stay and count.
+_Avoid_: Remove (that is before start)
+
 **Anchor**:
 An exercise with first claim on session time, so it recurs often enough for its load to progress. A phase has 4–6.
 _Avoid_: Main lift, staple, core lift

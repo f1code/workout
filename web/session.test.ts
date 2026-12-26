@@ -4,6 +4,7 @@ import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "jso
 import { pick, type PickedExercise, swapCandidates } from "../core/picker.ts";
 import type { LoggedSet, Session } from "../core/schema.ts";
 import {
+  addBack,
   applySwaps,
   type CycleDoc,
   doseText,
@@ -25,6 +26,9 @@ import {
   reshuffle,
   type SessionExercise,
   sessionChange,
+  skip,
+  swapIn,
+  swapOptions,
   setsText,
   setText,
   type Swaps,
@@ -503,6 +507,15 @@ describe("a reshuffled and swapped session", () => {
   const { change } = start(docs, [removed], 30, draw, new Map([[from, to]]));
   const { body } = change;
 
+  const ids = ({ exercises }: Session) => exercises.map((e) => e.exerciseId);
+  function replay({ pick: { state, pickerVersion, ...draw }, swaps = [], removed }: Session) {
+    const input = { ...pickInput(docs, liveCycle(docs)!, draw), cyclePosition: state.cyclePosition, minutes: state.minutes };
+    const replayed = pick(input);
+    expect(replayed.pickerVersion).toBe(pickerVersion);
+    const map: Swaps = new Map(swaps.map(({ from, to }) => [from, { exerciseId: to } as PickedExercise]));
+    return applySwaps(replayed.exercises, map).rows.map((row) => row.exerciseId).filter((id) => !removed.includes(id));
+  }
+
   test("keeps refused exercises out, of the proposal and of the candidates", () => {
     expect(draw.leftOut).toEqual([gone, swappedOut]);
     const ids = exercises.map((e) => e.exerciseId);
@@ -532,14 +545,24 @@ describe("a reshuffled and swapped session", () => {
     const { unsent, ...doc } = await put(await openDb(), change);
     expect(Doc.parse(doc)).toEqual(doc);
     expect(body).toMatchObject({ swaps: [{ from, to: to.exerciseId }], removed: [removed] });
+    expect(replay(body)).toEqual(ids(body));
+  });
 
-    const { state, pickerVersion, ...stored } = body.pick;
-    const input = { ...pickInput(docs, liveCycle(docs)!, stored), cyclePosition: state.cyclePosition, minutes: state.minutes };
-    const replayed = pick(input);
-    expect(replayed.pickerVersion).toBe(pickerVersion);
-    const swaps: Swaps = new Map(body.swaps!.map(({ from, to }) => [from, { exerciseId: to } as PickedExercise]));
-    const ids = applySwaps(replayed.exercises, swaps).rows.map((row) => row.exerciseId);
-    expect(ids.filter((id) => !body.removed.includes(id))).toEqual(body.exercises.map((e) => e.exerciseId));
+  test("replays after swaps mid-session, and after swapping back", () => {
+    const all = [...docs, stored(change)];
+    let session = body;
+    for (const { exerciseId } of body.exercises) {
+      const [to] = swapOptions(all, session, exerciseId).candidates;
+      if (to) session = swapIn(session, exerciseId, to);
+    }
+    expect(session.swaps!.length).toBeGreaterThan(2);
+    expect(replay(session)).toEqual(ids(session));
+    for (const { exerciseId } of session.exercises) {
+      const { back } = swapOptions(all, session, exerciseId);
+      if (back) session = swapIn(session, exerciseId, back);
+    }
+    expect(replay(session)).toEqual(ids(session));
+    expect(swapOptions(all, body, to.exerciseId).back!.exerciseId, "a swap from setup can go back too").toBe(from);
   });
 
   test("a later reshuffle adds to what the first left out and showed", () => {
@@ -556,5 +579,77 @@ describe("a reshuffled and swapped session", () => {
     const next = (session: StoredDoc) => start([...docs, session], [], 30, { now: NOW + 1e8, seed: 5 }).picked;
     const { shown, leftOut, ...pickOnly } = body.pick;
     expect(next(done({}))).toEqual(next(done({ swaps: undefined, removed: [], pick: pickOnly })));
+  });
+});
+
+describe("swap and skip mid-session", () => {
+  const docs = fixtureDocs();
+  const { change, input } = start(docs);
+  const { body } = change;
+  const OLD = body.exercises.find((e) => swapOptions(docs, body, e.exerciseId).candidates.length)!.exerciseId;
+  const [to] = swapOptions(docs, body, OLD).candidates as [SessionExercise];
+  const swapped = swapIn(body, OLD, to);
+
+  test("a swap takes the row's place with its own dose, and is recorded", () => {
+    const at = body.exercises.findIndex((e) => e.exerciseId === OLD);
+    expect(swapped).toEqual({ ...body, exercises: body.exercises.with(at, to), swaps: [{ from: OLD, to: to.exerciseId }] });
+    const prescription = input.cycle.prescriptions.find((p) => p.exerciseId === to.exerciseId)!;
+    expect(to).toMatchObject({ restSec: prescription.restSec, range: prescription.reps ?? prescription.seconds });
+    expect(to.log).toEqual(Array(to.sets).fill(null));
+    const doc = { ...change, body: swapped, updatedAt: 1, deleted: false };
+    expect(Doc.parse(doc)).toEqual(doc);
+  });
+
+  test("swapping back drops the record, one step at a time", () => {
+    const { candidates, back } = swapOptions(docs, swapped, to.exerciseId);
+    expect(back!.exerciseId).toBe(OLD);
+    expect(candidates.map((c) => c.exerciseId)).not.toContain(OLD);
+    expect(swapIn(swapped, to.exerciseId, back!)).not.toHaveProperty("swaps");
+    const twice = swapIn(swapped, to.exerciseId, candidates[0]!);
+    const third = candidates[0]!.exerciseId;
+    const { back: second } = swapOptions(docs, twice, third);
+    expect(swapIn(twice, third, second!).swaps).toEqual(swapped.swaps);
+  });
+
+  test("exercises removed, swapped out or skipped are no candidates", () => {
+    const offered = (session: Session) => swapOptions(docs, session, OLD).candidates.map((c) => c.exerciseId);
+    const [first] = offered(body) as [string];
+    expect(offered({ ...body, removed: [first] })).not.toContain(first);
+    expect(offered({ ...body, swaps: [{ from: first, to: "x" }] })).not.toContain(first);
+    const held = { ...row(first, [null]), skipped: true as const };
+    expect(offered({ ...body, exercises: [...body.exercises, held] })).not.toContain(first);
+  });
+
+  test("the candidate's sets fit the minutes less open and logged sets; a skip frees its time", () => {
+    const short = { ...body, pick: { ...body.pick, state: { ...body.pick.state, minutes: 15 } } };
+    const others = body.exercises.filter((e) => e.exerciseId !== OLD);
+    const setsAfter = (change: (session: Session, row: SessionExercise) => Session) =>
+      swapOptions(docs, others.reduce(change, short), OLD).candidates.reduce((sum, c) => sum + c.sets, 0);
+    const free = setsAfter((session, e) => skip(session, e.exerciseId));
+    expect(setsAfter((session) => session)).toBeLessThan(free);
+    expect(setsAfter((session, e) => withLog(session, e.exerciseId, e.log.map(() => set(e.target))))).toBeLessThan(free);
+  });
+
+  test("without the session's cycle nothing can be swapped", () => {
+    const gone = docs.filter((doc) => doc.kind !== "cycle");
+    expect(swapOptions(gone, swapped, to.exerciseId)).toEqual({ candidates: [] });
+  });
+
+  test("a skip leaves the open counts and the next card; add back undoes it", () => {
+    const session = { ...body, exercises: [row("pull-up", [set(8), null]), row("plank", [null]), row("single-leg-rdl", [null])] };
+    const skipped = skip(session, "plank");
+    expect(nextOpen(skipped.exercises, "pull-up")).toBe("single-leg-rdl");
+    expect(minutesLeft(skipped, libraryOf(docs))).toBeLessThan(minutesLeft(session, libraryOf(docs))!);
+    expect(addBack(skipped, "plank")).toEqual(session);
+    const none = session.exercises.reduce((s, e) => skip(s, e.exerciseId), session);
+    expect(minutesLeft(none, libraryOf(docs))).toBeUndefined();
+  });
+
+  test("a skipped exercise earns minutes for its logged sets only", () => {
+    const minutes = (...exercises: SessionExercise[]) =>
+      finish({ ...body, exercises }, libraryOf(docs), NOW + 9).trainedMinutes;
+    const logged = row("pull-up", [set(6), null]);
+    expect(minutes({ ...logged, skipped: true })).toBe(minutes(logged));
+    expect(minutes({ ...row("pull-up", [null, null]), skipped: true })).toBe(0);
   });
 });

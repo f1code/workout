@@ -204,6 +204,8 @@ export const Session = z.strictObject({
         restSec: z.int().nonnegative(),
         /** One entry per set row; null = not logged. */
         log: z.array(LoggedSet.nullable()).min(1),
+        /** Absent unless the user skipped it (PRD L8): its open sets no longer count, its logged ones do. */
+        skipped: z.literal(true).optional(),
       }),
     )
     .min(1),

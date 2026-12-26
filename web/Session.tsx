@@ -1,8 +1,9 @@
 import { type FocusEvent, type Ref, useEffect, useRef, useState } from "react";
 import type { Exercise, LoggedSet, Session } from "../core/schema.ts";
 import { HowToSheet } from "./HowTo.tsx";
-import { BackButton, ExerciseGroups, SaveError } from "./Setup.tsx";
+import { BackButton, ExerciseGroups, SaveError, SwapSheet } from "./Setup.tsx";
 import {
+  addBack,
   doseText,
   hasLoggedSets,
   libraryOf,
@@ -10,15 +11,19 @@ import {
   minutesLeft,
   nextOpen,
   openCount,
+  openTotal,
   parseSet,
   prefill,
   previousLog,
   type SessionExercise,
   type SetTexts,
   setText,
+  skip,
+  swapIn,
+  swapOptions,
   textsOf,
 } from "./session.ts";
-import { SheetOpener } from "./Sheet.tsx";
+import { CloseButton, SheetOpener } from "./Sheet.tsx";
 import type { StoredDoc } from "./store.ts";
 import { TimerBar } from "./TimerBar.tsx";
 import { startWork, type Timer } from "./timer.ts";
@@ -28,28 +33,33 @@ const SCREEN_ON_MS = 15 * 60 * 1000;
 /** `texts`: set once the user types. `tried`: the user checked the row with an invalid value. */
 type Draft = { texts?: SetTexts; tried?: boolean };
 
+type SheetKind = "how-to" | "swap";
+
 type SessionProps = {
   docs: StoredDoc[];
   session: Session;
-  /** Last logged change. */
+  /** Last change: a logged set, a swap, a skip or an add back. */
   updatedAt: number;
   timer: Timer | undefined;
   now: number;
   saveError: string | undefined;
   finishing: boolean;
   onLog: (exerciseId: string, log: SessionExercise["log"]) => void;
+  /** A swap, a skip or an add back. */
+  onEdit: (session: Session) => void;
   onTimer: (timer: Timer | undefined) => void;
   onStop: () => void;
   onFinish: () => void;
 };
 
 export function SessionScreen(props: SessionProps) {
-  const { docs, session, updatedAt, timer, now, saveError, finishing, onLog, onTimer, onStop, onFinish } = props;
+  const { docs, session, updatedAt, timer, now, saveError, finishing, onLog, onEdit, onTimer, onStop, onFinish } = props;
   const { exercises } = session;
   const [current, setCurrent] = useState(() => exercises.find(openCount)?.exerciseId);
   // Here, not in the card: drafts survive its collapse.
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const [howTo, setHowTo] = useState<Exercise>();
+  /** One at a time: the back gesture closes the first open dialog. */
+  const [sheet, setSheet] = useState<{ kind: SheetKind; exerciseId: string }>();
   const nameRef = useRef<HTMLHeadingElement>(null);
   const finishRef = useRef<HTMLButtonElement>(null);
 
@@ -64,6 +74,15 @@ export function SessionScreen(props: SessionProps) {
     if (current && current === last.current && last.open && !open) setCurrent(nextOpen(exercises, current));
   }, [current, open]);
 
+  const sheetRow = exercises.find((e) => e.exerciseId === sheet?.exerciseId);
+  // A countdown can log a set under the open sheet.
+  const swapRow = sheet?.kind === "swap" && sheetRow && !loggedCount(sheetRow) ? sheetRow : undefined;
+  useEffect(() => {
+    // Else the sheet comes back once the set is unchecked.
+    if (sheet?.kind === "swap" && !swapRow) setSheet(undefined);
+  }, [sheet, swapRow]);
+
+  const hasLog = hasLoggedSets(session);
   const focused = useRef<Element>(undefined);
   const lastCurrent = useRef(current);
   // The name, not an input: no keyboard pop-up.
@@ -71,17 +90,40 @@ export function SessionScreen(props: SessionProps) {
     // Safari focuses no tapped button, so a new card counts too.
     const lost = current !== lastCurrent.current || focused.current?.isConnected === false;
     lastCurrent.current = current;
-    if (lost && document.activeElement === document.body) (nameRef.current ?? finishRef.current!).focus();
+    if (lost && document.activeElement === document.body) {
+      (nameRef.current ?? (hasLog ? finishRef.current : document.querySelector("h1"))!).focus();
+    }
   });
 
   function finish() {
     if (finishing) return;
-    const open = exercises.reduce((sum, e) => sum + openCount(e), 0);
+    const open = openTotal(session);
     if (open && !confirm(`Finish? ${open} ${open === 1 ? "set" : "sets"} not logged.`)) return;
     onFinish();
   }
 
-  const hasLog = hasLoggedSets(session);
+  const exerciseOf = (id: string) =>
+    docs.find((doc) => doc.kind === "exercise" && doc.body.id === id)!.body as Exercise;
+  const openSheet = (kind: SheetKind, exerciseId: string) => setSheet({ kind, exerciseId });
+  // The how-to's close event can come after its Swap opened the next sheet.
+  const closeSheet = () => setSheet((now) => (now?.kind === sheet?.kind ? undefined : now));
+
+  // Each edit sets the card at once: the effect above knows no exercise that is gone.
+  function swap(from: string, to: SessionExercise) {
+    onEdit(swapIn(session, from, to));
+    setCurrent(to.exerciseId);
+    // Typed before an earlier swap: it would hide the new target.
+    const stale = `${to.exerciseId}:`;
+    setDrafts((drafts) => Object.fromEntries(Object.entries(drafts).filter(([key]) => !key.startsWith(stale))));
+  }
+
+  function skipExercise(id: string) {
+    onEdit(skip(session, id));
+    setCurrent(nextOpen(exercises, id));
+  }
+
+  // A harder variant is not in the session: its how-to gets no Swap and Skip.
+  const options = sheetRow && swapOptions(docs, session, sheetRow.exerciseId);
   return (
     <main
       onFocus={(event: FocusEvent) => (focused.current = event.target)}
@@ -94,21 +136,41 @@ export function SessionScreen(props: SessionProps) {
         <ExerciseGroups exercises={exercises}>
           {(row) => {
             const id = row.exerciseId;
-            const exercise = docs.find((doc) => doc.kind === "exercise" && doc.body.id === id)!.body as Exercise;
+            const exercise = exerciseOf(id);
+            const logged = loggedCount(row);
+            const loggedText =
+              logged > 0 && `${logged} of ${row.log.length} ${row.log.length === 1 ? "set" : "sets"} logged`;
+            if (row.skipped) {
+              return (
+                <li key={id}>
+                  <div className="row-text">
+                    <del className="row-name">{exercise.name}</del>
+                    <span className="small muted">Skipped{loggedText && `, ${loggedText}`}</span>
+                  </div>
+                  <div className="row-actions">
+                    <button
+                      className="btn btn-quiet"
+                      aria-label={`Add back ${exercise.name}`}
+                      onClick={() => {
+                        onEdit(addBack(session, id));
+                        setCurrent(id);
+                      }}
+                    >
+                      Add back
+                    </button>
+                  </div>
+                </li>
+              );
+            }
             const previous = previousLog(docs, id);
             const harder = row.suggestHarder && libraryOf(docs).find((e) => e.id === exercise.harderVariant);
             if (id !== current) {
-              const logged = loggedCount(row);
               return (
                 <li key={id}>
                   <button className="row-toggle" aria-expanded={false} onClick={() => setCurrent(id)}>
                     <span className="row-name">{exercise.name}</span>
                     <span className="small muted">{doseText(row, exercise)}</span>
-                    {logged > 0 && (
-                      <span className="small muted">
-                        {logged} of {row.log.length} {row.log.length === 1 ? "set" : "sets"} logged
-                      </span>
-                    )}
+                    {loggedText && <span className="small muted">{loggedText}</span>}
                     {!previous.length && <span className="small badge">First time</span>}
                   </button>
                 </li>
@@ -122,7 +184,7 @@ export function SessionScreen(props: SessionProps) {
                 exercise={exercise}
                 previous={previous}
                 harder={harder || undefined}
-                onHowTo={setHowTo}
+                onHowTo={({ id }) => openSheet("how-to", id)}
                 draftOf={(index) => drafts[`${id}:${index}`] ?? {}}
                 onDraft={(index, draft) => setDrafts((drafts) => ({ ...drafts, [`${id}:${index}`]: draft }))}
                 onLog={(log) => onLog(id, log)}
@@ -161,8 +223,51 @@ export function SessionScreen(props: SessionProps) {
           onStop={onStop}
         />
       </div>
-      {howTo && <HowToSheet exercise={howTo} onClose={() => setHowTo(undefined)} />}
+      {sheet?.kind === "how-to" && (
+        <HowToSheet
+          exercise={exerciseOf(sheet.exerciseId)}
+          choices={
+            sheetRow &&
+            options && (
+              <Choices
+                row={sheetRow}
+                canSwap={options.candidates.length > 0 || !!options.back}
+                onSwap={() => openSheet("swap", sheetRow.exerciseId)}
+                onSkip={() => skipExercise(sheetRow.exerciseId)}
+              />
+            )
+          }
+          onClose={closeSheet}
+        />
+      )}
+      {swapRow && options && (
+        <SwapSheet
+          exercise={exerciseOf(swapRow.exerciseId)}
+          candidates={options.candidates.map((row) => ({ row, exercise: exerciseOf(row.exerciseId) }))}
+          swappedOut={options.back && exerciseOf(options.back.exerciseId)}
+          onSwap={(to) => swap(swapRow.exerciseId, to)}
+          onSwapBack={() => swap(swapRow.exerciseId, options.back!)}
+          onClose={closeSheet}
+        />
+      )}
     </main>
+  );
+}
+
+type ChoicesProps = { row: SessionExercise; canSwap: boolean; onSwap: () => void; onSkip: () => void };
+
+function Choices({ row, canSwap, onSwap, onSkip }: ChoicesProps) {
+  const noSwap = loggedCount(row) ? "Swap (sets logged)" : canSwap ? undefined : "No swap";
+  const canSkip = openCount(row) > 0;
+  return (
+    <>
+      <CloseButton className="btn" disabled={!!noSwap} onPick={onSwap}>
+        {noSwap ?? "Swap"}
+      </CloseButton>
+      <CloseButton className="btn" disabled={!canSkip} onPick={onSkip}>
+        {canSkip ? "Skip" : "Skip (all sets logged)"}
+      </CloseButton>
+    </>
   );
 }
 

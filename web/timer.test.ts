@@ -1,7 +1,8 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { Session } from "../core/schema.ts";
-import type { SessionDoc } from "./session.ts";
+import { isResumable, type SessionDoc, skip } from "./session.ts";
 import {
+  applyEdit,
   applyStep,
   beepsAt,
   clockText,
@@ -99,6 +100,40 @@ test("a countdown outlives changes to other sets only", () => {
   expect(after("plank", [null])).toBeUndefined();
 });
 
+test("a swap or skip stops the countdown of its own exercise only, and logs nothing", () => {
+  const before = session({ plank: [null, null], row: [null] });
+  const edit = (body: Session) => applyEdit({ doc: docOf(before), timer: work() }, body, 1_000);
+  expect(edit(skip(before, "row")).timer).toEqual(work());
+  expect(edit(skip(before, "plank"))).toEqual({ doc: docOf(skip(before, "plank"), 1_000), timer: undefined });
+  expect(edit(session({ other: [null, null], row: [null] })).timer).toBeUndefined();
+});
+
+test("a rest outlives a swap or skip, unless no set stays open", () => {
+  const before = session({ plank: [set, null], row: [null] });
+  const edit = (body: Session) => applyEdit({ doc: docOf(before), timer: rest(5) }, body, 1_000).timer;
+  const one = skip(before, "row");
+  expect(edit(one)).toEqual(rest(5));
+  expect(edit(skip(one, "plank"))).toBeUndefined();
+});
+
+test("a check starts no rest when only skipped sets stay open", () => {
+  const doc = docOf(skip(session({ row: [null], plank: [null] }), "plank"));
+  expect(logSets({ doc, timer: undefined }, "row", [set], 1_000).timer).toBeUndefined();
+});
+
+test("before the first set, a swap or skip keeps the session resumable for 12 hours", () => {
+  const open = session({ plank: [null] });
+  const resumable = (body: Session, now: number, timer?: Timer) => isResumable(docOf(body, 7_000), !!timer, now);
+  const later = 7_000 + 12 * 3_600_000;
+  expect(resumable(open, 7_000)).toBe(false);
+  for (const body of [skip(open, "plank"), { ...open, swaps: [{ from: "row", to: "plank" }] }]) {
+    expect(resumable(body, later - 1)).toBe(true);
+    expect(resumable(body, later)).toBe(false);
+    expect(resumable(body, later, rest(later + 1))).toBe(true);
+  }
+  expect(resumable(session({ plank: [set] }), later)).toBe(true);
+});
+
 /** As the app does on open: one step per render, then the idle check. */
 function openAt(run: Run, now: number) {
   for (let step; (step = run.timer && stepAt(run.timer, now)); ) run = applyStep(run, step);
@@ -163,6 +198,7 @@ test("a stored timer comes back for its own session and an open set only", () =>
   expect(loadTimer({ ...open, startedAt: 8 })).toBeUndefined();
   expect(loadTimer(session({ plank: [null, set] }))).toBeUndefined();
   expect(loadTimer(session({ plank: [null] }))).toBeUndefined();
+  expect(loadTimer(skip(open, "plank"))).toBeUndefined();
   items.set("timer", '{"startedAt":7,"timer":{"kind":"rest"}}');
   expect(loadTimer(open)).toBeUndefined();
   saveTimer(open, undefined);

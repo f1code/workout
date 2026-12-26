@@ -204,16 +204,23 @@ export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
   );
 }
 
-type SwapProps = {
+type SwapProps<Row> = {
   exercise: Exercise;
-  candidates: { row: PickedExercise; exercise: Exercise }[];
+  candidates: { row: Row; exercise: Exercise }[];
   swappedOut: Exercise | undefined;
-  onSwap: (to: PickedExercise) => void;
+  onSwap: (to: Row) => void;
   onSwapBack: () => void;
   onClose: () => void;
 };
 
-function SwapSheet({ exercise, candidates, swappedOut, onSwap, onSwapBack, onClose }: SwapProps) {
+export function SwapSheet<Row extends Parameters<typeof doseText>[0]>({
+  exercise,
+  candidates,
+  swappedOut,
+  onSwap,
+  onSwapBack,
+  onClose,
+}: SwapProps<Row>) {
   const back = swappedOut && (
     <CloseButton className="btn" onPick={onSwapBack}>
       Swap back to {swappedOut.name}

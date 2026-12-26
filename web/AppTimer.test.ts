@@ -58,12 +58,16 @@ const runningSession = (cycleId: string): Session => ({
   trainedMinutes: null,
 });
 
-async function openSession(row: Partial<Session["exercises"][number]> = {}) {
+type Row = Session["exercises"][number];
+
+async function openSession(row: Partial<Row> = {}, others: Partial<Row>[] = [], removed: string[] = []) {
   vi.spyOn(Date, "now").mockReturnValue(NOW);
   const camp = campDocs();
   const cycleId = camp.find(({ kind }) => kind === "cycle")!.id;
   const body = runningSession(cycleId);
-  Object.assign(body.exercises[0]!, row);
+  const [first] = body.exercises as [Row];
+  body.removed = removed;
+  body.exercises = [row, ...others].map((over) => ({ ...first, ...over }));
   const docs = [...camp, { id: `session:${crypto.randomUUID()}`, kind: "session", body }];
   const initialDocs = docs.map((doc) => ({ updatedAt: NOW, deleted: false, unsent: true, ...doc }) as StoredDoc);
   const db = await openDb();
@@ -77,6 +81,7 @@ test("the suggested harder variant opens its own how-to", async () => {
   await openSession({ exerciseId: "scapular-pull-up", suggestHarder: true });
   await tap(button("Pull-up"));
   expect(document.querySelector("#sheet-title")!.textContent).toBe("Pull-up");
+  expect(button("Swap"), "it is not in the session").toBeUndefined();
 });
 
 const failNextSave = (db: IDBDatabase, error = new Error("disk full")) =>
@@ -467,4 +472,125 @@ test("no cycle yet names a sync problem above the import buttons", async () => {
     "Load the example cycle",
     "Sign out",
   ]);
+});
+
+const labeled = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+const sheetTitle = () => document.querySelector("dialog[open] h2")?.textContent;
+const collapsed = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>(".row-toggle")].find((b) => b.textContent!.startsWith(name))!;
+const cardButton = () => document.querySelector<HTMLElement>(".card h3 button")!;
+const cardName = () => document.querySelector(".card h3")!.textContent;
+const storedSession = async (db: IDBDatabase, edited: (session: Session) => boolean) =>
+  vi.waitFor(async () => {
+    const found = (await readAll(db)).find((doc) => doc.kind === "session" && edited(doc.body));
+    expect(found).toBeDefined();
+    return found!.body as Session;
+  });
+const OPEN: Partial<Row> = { log: [null, null] };
+const field = (label: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+const type = (label: string, text: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(label), text);
+    field(label).dispatchEvent(new Event("input", { bubbles: true }));
+  });
+const tapFirstCandidate = async () => {
+  const candidate = document.querySelector<HTMLElement>(".candidate")!;
+  const name = candidate.firstChild!.textContent!;
+  await tap(candidate);
+  return name;
+};
+
+test("a swap from the how-to opens the new card, is saved at once, and can go back", async () => {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  // Opens a session without a logged set.
+  localStorage.setItem("timer", JSON.stringify({ startedAt: NOW, timer: { kind: "rest", endsAt: NOW + 60_000 } }));
+  // The first row is open too: the swapped-in card opens, not the first open one.
+  const db = await openSession({ exerciseId: "plank", ...OPEN }, [OPEN]);
+  await tap(button("Skip"));
+  await tap(collapsed("Pull-up"));
+  await type("Set 1 reps", "99");
+  await tap(cardButton());
+  expect(sheetTitle()).toBe("Pull-up");
+  await tap(button("Swap"));
+  expect(document.querySelectorAll("dialog")).toHaveLength(1);
+  expect(sheetTitle()).toBe("Swap Pull-up");
+  const name = await tapFirstCandidate();
+  expect(document.querySelector("dialog")).toBeNull();
+  expect(cardName()).toBe(name);
+  expect(document.activeElement).toBe(document.querySelector(".card h3"));
+  const saved = await storedSession(db, ({ swaps }) => !!swaps);
+  expect(saved.swaps).toEqual([{ from: "pull-up", to: saved.exercises[1]!.exerciseId }]);
+
+  // Without a logged set or a timer.
+  await goHome();
+  await tap(button("Resume workout"));
+  await tap(collapsed(name));
+  await tap(cardButton());
+  await tap(button("Swap"));
+  await tap(button("Swap back to Pull-up"));
+  expect(cardName()).toBe("Pull-up");
+  expect(field("Set 1 reps").value).not.toBe("99");
+  await storedSession(db, ({ swaps, exercises }) => !swaps && exercises[1]!.exerciseId === "pull-up");
+});
+
+test("a skip moves on, leaves the finish dialog, and can be undone", async () => {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  const db = await openSession({}, [{ exerciseId: "plank", ...OPEN }]);
+  await tap(cardButton());
+  expect(button("Swap (sets logged)").getAttribute("aria-disabled")).toBe("true");
+  await tap([...document.querySelectorAll<HTMLElement>("dialog button")].find((b) => b.textContent === "Skip")!);
+  await shows("Skipped, 1 of 4 sets logged");
+  expect(cardName()).toMatch(/plank/i);
+  expect(document.activeElement).toBe(document.querySelector(".card h3"));
+  await storedSession(db, ({ exercises }) => !!exercises[0]!.skipped);
+  const confirm = answerConfirm(false);
+  await tap(button("Finish"));
+  expect(confirm.mock.calls).toEqual([["Finish? 2 sets not logged."]]);
+  await goHome();
+  await shows("1 of 3 sets logged");
+  await tap(button("Resume workout"));
+  labeled("Add back Pull-up").focus();
+  await tap(labeled("Add back Pull-up"));
+  expect(cardName()).toBe("Pull-up");
+  expect(document.activeElement).toBe(document.querySelector(".card h3"));
+  await storedSession(db, ({ exercises }) => !("skipped" in exercises[0]!));
+});
+
+test("swap and skip that cannot act say why and do nothing", async () => {
+  const everything = windsurfCamp.library.map(({ id }) => id);
+  await openSession(OPEN, [{ exerciseId: "plank", log: [{ value: 30, weightKg: null }] }], everything);
+  await tap(cardButton());
+  expect(button("No swap").getAttribute("aria-disabled")).toBe("true");
+  await tap(button("No swap"));
+  expect(sheetTitle()).toBe("Pull-up");
+  await tap(button("Close"));
+  await tap(collapsed("Forearm plank"));
+  await tap(cardButton());
+  expect(button("Swap (sets logged)").getAttribute("aria-disabled")).toBe("true");
+  await tap(button("Skip (all sets logged)"));
+  expect(document.querySelector("dialog[open]")).not.toBeNull();
+  expect(document.querySelector("del")).toBeNull();
+});
+
+test("with everything skipped and nothing logged the title takes the focus", async () => {
+  await openSession({ log: [null] }, [{ exerciseId: "plank", log: [null], skipped: true }]);
+  await tap(cardButton());
+  await tap(button("Skip"));
+  expect(button("Finish (no sets logged)").disabled).toBe(true);
+  expect(document.activeElement).toBe(document.querySelector("h1"));
+});
+
+test("a set logged under the open swap sheet closes it for good", async () => {
+  await openSession({ exerciseId: "suitcase-carry", target: 30, ...OPEN }, [{}]);
+  await tap(button("Start set 1"));
+  const name = cardName();
+  await tap(cardButton());
+  await tap(button("Swap"));
+  expect(sheetTitle()).toBe(`Swap ${name}`);
+  vi.mocked(Date.now).mockReturnValue(NOW + 120_000);
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  expect(document.querySelector("dialog")).toBeNull();
+  expect(document.querySelector<HTMLInputElement>('[aria-label="Set 1 logged"]')!.checked).toBe(true);
+  await check(1);
+  expect(document.querySelector("dialog")).toBeNull();
 });

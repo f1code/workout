@@ -1,14 +1,19 @@
-import { useSyncExternalStore } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import type { Exercise } from "../core/schema.ts";
 import { Sheet } from "./Sheet.tsx";
 
-type SheetProps = { exercise: Exercise; onClose: () => void };
+type SheetProps = { exercise: Exercise; choices?: ReactNode; onClose: () => void };
 
-export function HowToSheet({ exercise, onClose }: SheetProps) {
+export function HowToSheet({ exercise, choices, onClose }: SheetProps) {
   const { setup, steps, cues, mistakes } = exercise.howTo;
   const online = useOnline();
   return (
-    <Sheet title={exercise.name} action={<VideoLink exercise={exercise} online={online} />} onClose={onClose}>
+    <Sheet
+      title={exercise.name}
+      action={<VideoLink exercise={exercise} online={online} />}
+      choices={choices}
+      onClose={onClose}
+    >
       {setup.trim() && (
         <section>
           <h3>Setup</h3>

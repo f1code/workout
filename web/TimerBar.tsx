@@ -16,7 +16,7 @@ export function TimerBar({ startedAt, minutesLeft, timer, now, inert, onTimer, o
     <div className={timer ? "timer-bar timer-bar-running" : "timer-bar"} inert={inert}>
       <div className="timer-clock">
         <span>{clockText((now - startedAt) / 1000)}</span>
-        <span>{minutesLeft === undefined ? "All sets logged" : `About ${minutesLeft} min left`}</span>
+        <span>{minutesLeft === undefined ? "No sets left" : `About ${minutesLeft} min left`}</span>
       </div>
       {timer && (
         // Keyed: a reused button would keep the focus under a new label.

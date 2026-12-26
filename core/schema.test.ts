@@ -155,6 +155,11 @@ describe("session", () => {
     expect(Session.parse(before)).toEqual(before);
   });
 
+  test("a skip is kept", () => {
+    const after = { ...before, exercises: [{ ...before.exercises[0]!, skipped: true }] };
+    expect(Session.parse(after)).toEqual(after);
+  });
+
   test("reshuffle and swaps are kept", () => {
     const pick = { ...before.pick, shown: [["plank"], []], leftOut: ["plank"] };
     const after = { ...before, pick, swaps: [{ from: "side-plank", to: "plank" }] };

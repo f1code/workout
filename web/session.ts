@@ -1,6 +1,8 @@
 import { cyclePosition as sumPosition, openSeconds, trainedMinutes as estimateTrained } from "../core/estimate.ts";
-import type { HistorySession, PickedExercise, PickedSession, PickInput } from "../core/picker.ts";
-import { type Exercise, isMain, LoggedSet, rangeOf, type Session, SessionMinutes } from "../core/schema.ts";
+import {
+  type HistorySession, type PickedExercise, type PickedSession, type PickInput, swapCandidates,
+} from "../core/picker.ts";
+import { type Cycle, type Exercise, isMain, LoggedSet, rangeOf, type Session, SessionMinutes } from "../core/schema.ts";
 import type { Change, StoredDoc } from "./store.ts";
 
 export type CycleDoc = Extract<StoredDoc, { kind: "cycle" }>;
@@ -40,6 +42,14 @@ export const loggedSets = ({ log }: Pick<SessionExercise, "log">) => log.filter(
 const loggedValues = (exercise: SessionExercise) => loggedSets(exercise).map(({ value }) => value);
 
 export const hasLoggedSets = ({ exercises }: Session) => exercises.some((e) => loggedSets(e).length);
+
+export const IDLE_MS = 12 * 3600 * 1000;
+
+/** The time limit: `closesAt` never ends a session without logged sets. */
+export const isResumable = ({ body, updatedAt }: SessionDoc, timerRuns: boolean, now: number) =>
+  hasLoggedSets(body) ||
+  timerRuns ||
+  ((!!body.swaps || body.exercises.some((e) => e.skipped)) && now - updatedAt < IDLE_MS);
 
 /** In minutes. */
 export function positionIn(docs: StoredDoc[], cycleId: string): number {
@@ -165,6 +175,17 @@ export function reshuffle(
 export const without = <Row extends PickedExercise>(exercises: Row[], removed: ReadonlySet<string>) =>
   exercises.filter(({ exerciseId }) => !removed.has(exerciseId));
 
+/** A picked exercise as the session doc keeps it, all sets open. */
+function sessionRow({ estimatedSeconds, ...exercise }: PickedExercise, { prescriptions }: Cycle): SessionExercise {
+  const prescription = prescriptions.find((p) => p.exerciseId === exercise.exerciseId)!;
+  return {
+    ...exercise,
+    range: rangeOf(prescription),
+    restSec: prescription.restSec,
+    log: Array<null>(exercise.sets).fill(null),
+  };
+}
+
 type Start = {
   docs: StoredDoc[];
   cycleId: string;
@@ -182,20 +203,11 @@ export function sessionChange(start: Start): SessionChange {
   const { docs, cycleId, draw, input, picked, swapped, removed, startedAt } = start;
   const { cycle, cyclePosition, minutes } = input;
   const { rows, applied } = swapped;
-  const prescriptions = new Map(cycle.prescriptions.map((p) => [p.exerciseId, p]));
   const body: Session = {
     startedAt,
     finishedAt: null,
     pick: { state: { cycleId, cyclePosition, minutes }, ...draw, pickerVersion: picked.pickerVersion },
-    exercises: without(rows, removed).map(({ estimatedSeconds, proposedId, ...exercise }) => {
-      const prescription = prescriptions.get(exercise.exerciseId)!;
-      return {
-        ...exercise,
-        range: rangeOf(prescription),
-        restSec: prescription.restSec,
-        log: Array<null>(exercise.sets).fill(null),
-      };
-    }),
+    exercises: without(rows, removed).map(({ proposedId, ...row }) => sessionRow(row, cycle)),
     removed: rows.map(({ exerciseId }) => exerciseId).filter((id) => removed.has(id)),
     ...(applied.length > 0 && { swaps: applied }),
     trainedMinutes: null,
@@ -218,20 +230,71 @@ export const loggedCount = (exercise: SessionExercise) => loggedSets(exercise).l
 
 export const loggedTotal = ({ exercises }: Session) => exercises.reduce((sum, e) => sum + loggedCount(e), 0);
 
-export const openCount = (exercise: SessionExercise) => exercise.log.length - loggedCount(exercise);
+export const openCount = (exercise: SessionExercise) =>
+  exercise.skipped ? 0 : exercise.log.length - loggedCount(exercise);
+
+export const openTotal = ({ exercises }: Session) => exercises.reduce((sum, e) => sum + openCount(e), 0);
+
+function openTime(row: SessionExercise, library: Exercise[]): number {
+  if (!openCount(row)) return 0;
+  const exercise = library.find(({ id }) => id === row.exerciseId)!;
+  return openSeconds(exercise, row, row.log.length, loggedCount(row), row.target);
+}
 
 /** Whole minutes for the open sets, at least 1. Undefined without open sets. */
 export function minutesLeft({ exercises }: Session, library: Exercise[]): number | undefined {
   if (!exercises.some(openCount)) return;
-  const seconds = exercises.reduce((sum, row) => {
-    const exercise = library.find(({ id }) => id === row.exerciseId)!;
-    return sum + openSeconds(exercise, row, row.log.length, loggedCount(row), row.target);
-  }, 0);
+  const seconds = exercises.reduce((sum, row) => sum + openTime(row, library), 0);
   return Math.max(1, Math.round(seconds / 60));
 }
 
-export function withLog(session: Session, exerciseId: string, log: Log): Session {
-  return { ...session, exercises: session.exercises.map((e) => (e.exerciseId === exerciseId ? { ...e, log } : e)) };
+const withRow = (session: Session, exerciseId: string, change: (row: SessionExercise) => SessionExercise): Session => ({
+  ...session,
+  exercises: session.exercises.map((e) => (e.exerciseId === exerciseId ? change(e) : e)),
+});
+
+export const withLog = (session: Session, exerciseId: string, log: Log) =>
+  withRow(session, exerciseId, (row) => ({ ...row, log }));
+
+export const skip = (session: Session, exerciseId: string) =>
+  withRow(session, exerciseId, (row) => ({ ...row, skipped: true }));
+
+export const addBack = (session: Session, exerciseId: string) =>
+  withRow(session, exerciseId, ({ skipped, ...row }) => row);
+
+/** What can take the place of an exercise mid-session. `back`: the one it was swapped in for. */
+export function swapOptions(
+  docs: StoredDoc[],
+  session: Session,
+  exerciseId: string,
+): { candidates: SessionExercise[]; back?: SessionExercise } {
+  const { state, ...draw } = session.pick;
+  const cycle = live(docs).find((doc): doc is CycleDoc => doc.kind === "cycle" && doc.id === state.cycleId);
+  if (!cycle) return { candidates: [] };
+  const library = libraryOf(docs);
+  const input = {
+    ...pickInput(docs, cycle, draw),
+    cyclePosition: state.cyclePosition,
+    // Not by the clock: idle time would cut sets.
+    minutes: state.minutes - loggedMinutes(session, library),
+  };
+  const rows = session.exercises.map((row) => ({ ...row, estimatedSeconds: openTime(row, library) }));
+  const candidates = (leaveOut: string[]) =>
+    swapCandidates(input, rows, exerciseId, leaveOut).map((row) => sessionRow(row, input.cycle));
+  const { removed, swaps = [] } = session;
+  const from = swaps.findLast(({ to }) => to === exerciseId)?.from;
+  return {
+    candidates: candidates([...removed, ...swaps.map(({ from }) => from)]),
+    back: from === undefined ? undefined : candidates(library.map(({ id }) => id).filter((id) => id !== from))[0],
+  };
+}
+
+/** `row`: from `swapOptions`. Swapping back drops the record of the swap. */
+export function swapIn(session: Session, exerciseId: string, row: SessionExercise): Session {
+  const { swaps = [], ...rest } = withRow(session, exerciseId, () => row);
+  const undone = swaps.findLastIndex(({ from, to }) => from === row.exerciseId && to === exerciseId);
+  const next = undone < 0 ? [...swaps, { from: exerciseId, to: row.exerciseId }] : swaps.toSpliced(undone, 1);
+  return { ...rest, ...(next.length > 0 && { swaps: next }) };
 }
 
 /** The next exercise below with open sets, else the first above. */
@@ -311,7 +374,11 @@ export function recordOf(docs: StoredDoc[], exerciseId: string) {
   return { exposures, best };
 }
 
-export function finish(session: Session, library: Exercise[], finishedAt: number): Session {
-  const logged = session.exercises.map((e) => ({ ...e, sets: loggedValues(e) }));
-  return { ...session, finishedAt, trainedMinutes: estimateTrained(logged, library) };
-}
+const loggedMinutes = ({ exercises }: Session, library: Exercise[]) =>
+  estimateTrained(exercises.map((e) => ({ ...e, sets: loggedValues(e) })), library);
+
+export const finish = (session: Session, library: Exercise[], finishedAt: number): Session => ({
+  ...session,
+  finishedAt,
+  trainedMinutes: loggedMinutes(session, library),
+});

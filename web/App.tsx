@@ -12,10 +12,12 @@ import {
   finish,
   hasLoggedSets,
   homeStats,
+  isResumable,
   isUnfinished,
   libraryOf,
   liveCycle,
   loggedTotal,
+  openTotal,
   positionIn,
   type SessionChange,
   unfinishedSession,
@@ -23,6 +25,7 @@ import {
 import { type CycleBody, importDocs, put, readAll, remove, type StoredDoc } from "./store.ts";
 import { awaitsFirstPull, passes, sync, type SyncProblem, toPush } from "./sync.ts";
 import {
+  applyEdit,
   applyStep,
   beepsAt,
   closesAt,
@@ -296,13 +299,14 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
         saveError={saveError}
         finishing={finishing}
         onLog={(...change) => update(logSets(run, ...change, Date.now()))}
+        onEdit={(body) => update(applyEdit(run, body, Date.now()))}
         onTimer={changeTimer}
         onStop={() => timer?.kind === "work" && update(applyStep(run, stopWork(timer, Date.now())))}
         onFinish={() => finishSession(Date.now())}
       />
     );
   }
-  const resumable = session && (hasLoggedSets(session.body) || timer);
+  const resumable = run && isResumable(run.doc, !!timer, now);
   return (
     <Home
       db={db}
@@ -313,7 +317,7 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
     >
       <SyncNotice problem={syncProblem} error={syncError} />
       {saveError && <SaveError error={saveError} />}
-      {resumable && <ResumeBanner session={session.body} />}
+      {resumable && <ResumeBanner session={run.doc.body} />}
       <button className="btn btn-primary" onClick={() => open(resumable ? "session" : "setup")}>
         {resumable ? "Resume workout" : "Start workout"}
       </button>
@@ -380,10 +384,9 @@ function FirstPull({ problem, error, onRetry, children }: SyncState & { onRetry:
 }
 
 function ResumeBanner({ session }: { session: Session }) {
-  const { exercises, startedAt } = session;
   const logged = loggedTotal(session);
-  const sets = exercises.reduce((sum, e) => sum + e.log.length, 0);
-  const started = timeFormat.format(startedAt);
+  const sets = logged + openTotal(session);
+  const started = timeFormat.format(session.startedAt);
   return (
     <div>
       <p className="row-name">Session in progress</p>
