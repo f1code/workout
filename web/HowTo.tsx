@@ -2,14 +2,22 @@ import { type ReactNode, useSyncExternalStore } from "react";
 import type { Exercise } from "../core/schema.ts";
 import { Sheet } from "./Sheet.tsx";
 
-type SheetProps = { exercise: Exercise; choices?: ReactNode; onClose: () => void };
+type SheetProps = {
+  exercise: Exercise;
+  besideTitle?: ReactNode;
+  choices?: ReactNode;
+  onClose: () => void;
+  /** After the text. */
+  children?: ReactNode;
+};
 
-export function HowToSheet({ exercise, choices, onClose }: SheetProps) {
+export function HowToSheet({ exercise, besideTitle, choices, onClose, children }: SheetProps) {
   const { setup, steps, cues, mistakes } = exercise.howTo;
   const online = useOnline();
   return (
     <Sheet
       title={exercise.name}
+      beside={besideTitle}
       action={<VideoLink exercise={exercise} online={online} />}
       choices={choices}
       onClose={onClose}
@@ -23,6 +31,7 @@ export function HowToSheet({ exercise, choices, onClose }: SheetProps) {
       <Items title="Steps" items={steps} list="ol" />
       <Items title="Cues" items={cues} list="ul" />
       <Items title="Mistakes" items={mistakes} list="ul" />
+      {children}
     </Sheet>
   );
 }

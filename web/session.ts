@@ -59,6 +59,20 @@ export function positionIn(docs: StoredDoc[], cycleId: string): number {
   return sumPosition(minutes, 0);
 }
 
+/** What the user sets on a library exercise. */
+export type Mark = Partial<Pick<Exercise, "favorite" | "ban">>;
+
+/** Finished sessions in a row, from the newest, that swapped the exercise out. Those that did not propose it do not count. */
+export function swapStreak(docs: StoredDoc[], exerciseId: string): number {
+  let streak = 0;
+  for (const { body } of finishedSessions(docs)) {
+    if (body.swaps?.some(({ to }) => to === exerciseId)) continue;
+    if (body.swaps?.some(({ from }) => from === exerciseId)) streak++;
+    else if (body.removed.includes(exerciseId) || body.exercises.some((e) => e.exerciseId === exerciseId)) break;
+  }
+  return streak;
+}
+
 const DAY = 24 * 60 * 60_000;
 const MAX_DATE = 8.64e15;
 
@@ -93,6 +107,12 @@ function calendarDays(from: number, to: number): number {
   const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0);
   // Rounded: days have 23 or 25 hours when the clocks change.
   return Math.max(0, Math.round((midnight(to) - midnight(from)) / DAY));
+}
+
+/** "2026-12-26", on the device's calendar. */
+export function localDate(time: number): string {
+  const date = new Date(time);
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 }
 
 export function lastMinutes(docs: StoredDoc[]): number {

@@ -2,6 +2,7 @@ import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 
 type SheetProps = {
   title: string;
+  beside?: ReactNode;
   /** Beside Close. */
   action: ReactNode;
   /** Above Close, side by side. */
@@ -10,7 +11,7 @@ type SheetProps = {
   children: ReactNode;
 };
 
-export function Sheet({ title, action, choices, onClose, children }: SheetProps) {
+export function Sheet({ title, beside, action, choices, onClose, children }: SheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const pressedBackdrop = useRef(false);
@@ -37,9 +38,12 @@ export function Sheet({ title, action, choices, onClose, children }: SheetProps)
     >
       <div className="sheet-content">
         <div className="sheet-text">
-          <h2 ref={titleRef} id="sheet-title" tabIndex={-1}>
-            {title}
-          </h2>
+          <div className="sheet-head">
+            <h2 ref={titleRef} id="sheet-title" tabIndex={-1}>
+              {title}
+            </h2>
+            {beside}
+          </div>
           {children}
         </div>
         <div className="sheet-actions">

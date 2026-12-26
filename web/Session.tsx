@@ -1,5 +1,6 @@
 import { type FocusEvent, type Ref, useEffect, useRef, useState } from "react";
 import type { Exercise, LoggedSet, Session } from "../core/schema.ts";
+import { agreesToBan, BanSheet, banToday } from "./Ban.tsx";
 import { HowToSheet } from "./HowTo.tsx";
 import { BackButton, ExerciseGroups, SaveError, SwapSheet } from "./Setup.tsx";
 import {
@@ -8,6 +9,7 @@ import {
   hasLoggedSets,
   libraryOf,
   loggedCount,
+  type Mark,
   minutesLeft,
   nextOpen,
   openCount,
@@ -33,7 +35,7 @@ const SCREEN_ON_MS = 15 * 60 * 1000;
 /** `texts`: set once the user types. `tried`: the user checked the row with an invalid value. */
 type Draft = { texts?: SetTexts; tried?: boolean };
 
-type SheetKind = "how-to" | "swap";
+type SheetKind = "how-to" | "swap" | "ban";
 
 type SessionProps = {
   docs: StoredDoc[];
@@ -43,17 +45,21 @@ type SessionProps = {
   timer: Timer | undefined;
   now: number;
   saveError: string | undefined;
+  /** A failed star or ban. */
+  markError: string | undefined;
   finishing: boolean;
   onLog: (exerciseId: string, log: SessionExercise["log"]) => void;
   /** A swap, a skip or an add back. */
   onEdit: (session: Session) => void;
+  onMark: (exerciseId: string, mark: Mark) => void;
   onTimer: (timer: Timer | undefined) => void;
   onStop: () => void;
   onFinish: () => void;
 };
 
 export function SessionScreen(props: SessionProps) {
-  const { docs, session, updatedAt, timer, now, saveError, finishing, onLog, onEdit, onTimer, onStop, onFinish } = props;
+  const { docs, session, updatedAt, timer, now, saveError, markError, finishing } = props;
+  const { onLog, onEdit, onMark, onTimer, onStop, onFinish } = props;
   const { exercises } = session;
   const [current, setCurrent] = useState(() => exercises.find(openCount)?.exerciseId);
   // Here, not in the card: drafts survive its collapse.
@@ -85,15 +91,26 @@ export function SessionScreen(props: SessionProps) {
   const hasLog = hasLoggedSets(session);
   const focused = useRef<Element>(undefined);
   const lastCurrent = useRef(current);
+  const hadSheet = useRef(false);
+  /** The close event can come before the render that shows the row added back. */
+  const restored = useRef(false);
   // The name, not an input: no keyboard pop-up.
   useEffect(() => {
-    // Safari focuses no tapped button, so a new card counts too.
-    const lost = current !== lastCurrent.current || focused.current?.isConnected === false;
+    if (sheet) {
+      hadSheet.current = true;
+      return;
+    }
+    // Safari focuses no tapped button, so a new card counts too. The control that opened a sheet can be gone.
+    const lost = hadSheet.current || current !== lastCurrent.current || focused.current?.isConnected === false;
+    hadSheet.current = false;
     lastCurrent.current = current;
     if (lost && document.activeElement === document.body) {
       (nameRef.current ?? (hasLog ? finishRef.current : document.querySelector("h1"))!).focus();
     }
   });
+
+  // Not under a sheet: screen readers would miss it.
+  const error = saveError ?? (sheet ? undefined : markError);
 
   function finish() {
     if (finishing) return;
@@ -122,8 +139,32 @@ export function SessionScreen(props: SessionProps) {
     setCurrent(nextOpen(exercises, id));
   }
 
-  // A harder variant is not in the session: its how-to gets no Swap and Skip.
+  // One edit per tap: `onEdit` builds on the rendered session.
+  function ban(row: SessionExercise) {
+    if (openCount(row)) skipExercise(row.exerciseId);
+    onMark(row.exerciseId, { ban: banToday() });
+    openSheet("ban", row.exerciseId);
+  }
+
+  /** `row`: undefined once swapped out. */
+  function restore(id: string, row: SessionExercise | undefined) {
+    onMark(id, { ban: null });
+    if (row?.skipped) onEdit(addBack(session, id));
+    if (row) setCurrent(id);
+    restored.current = true;
+  }
+
+  // A harder variant is not in the session: its how-to gets no actions.
   const options = sheetRow && swapOptions(docs, session, sheetRow.exerciseId);
+  const canSwap = !!options && (options.candidates.length > 0 || !!options.back);
+  const sheetBan = sheetRow && exerciseOf(sheetRow.exerciseId).ban;
+
+  function closeBan() {
+    const swapNext = !restored.current && sheetRow?.skipped && !loggedCount(sheetRow) && canSwap;
+    restored.current = false;
+    setSheet(swapNext ? { kind: "swap", exerciseId: sheetRow.exerciseId } : undefined);
+  }
+
   return (
     <main
       onFocus={(event: FocusEvent) => (focused.current = event.target)}
@@ -208,9 +249,9 @@ export function SessionScreen(props: SessionProps) {
         </div>
       </div>
       <div className="session-bar">
-        {saveError && (
+        {error && (
           <div className="session-error">
-            <SaveError error={saveError} />
+            <SaveError error={error} />
           </div>
         )}
         <TimerBar
@@ -226,18 +267,35 @@ export function SessionScreen(props: SessionProps) {
       {sheet?.kind === "how-to" && (
         <HowToSheet
           exercise={exerciseOf(sheet.exerciseId)}
+          besideTitle={sheetRow && <Star exercise={exerciseOf(sheetRow.exerciseId)} onMark={onMark} />}
           choices={
-            sheetRow &&
-            options && (
+            sheetRow && (
               <Choices
                 row={sheetRow}
-                canSwap={options.candidates.length > 0 || !!options.back}
+                canSwap={canSwap}
                 onSwap={() => openSheet("swap", sheetRow.exerciseId)}
                 onSkip={() => skipExercise(sheetRow.exerciseId)}
               />
             )
           }
           onClose={closeSheet}
+        >
+          {sheetRow && (
+            <CloseButton
+              className="btn btn-quiet"
+              onPick={() => (sheetBan ? onMark(sheetRow.exerciseId, { ban: null }) : ban(sheetRow))}
+            >
+              {sheetBan ? "Restore" : "Never again"}
+            </CloseButton>
+          )}
+        </HowToSheet>
+      )}
+      {sheet?.kind === "ban" && (
+        <BanSheet
+          exercise={exerciseOf(sheet.exerciseId)}
+          onMark={onMark}
+          onRestore={() => restore(sheet.exerciseId, sheetRow)}
+          onClose={closeBan}
         />
       )}
       {swapRow && options && (
@@ -245,12 +303,30 @@ export function SessionScreen(props: SessionProps) {
           exercise={exerciseOf(swapRow.exerciseId)}
           candidates={options.candidates.map((row) => ({ row, exercise: exerciseOf(row.exerciseId) }))}
           swappedOut={options.back && exerciseOf(options.back.exerciseId)}
-          onSwap={(to) => swap(swapRow.exerciseId, to)}
+          onSwap={(to) => {
+            const { exerciseId } = swapRow;
+            swap(exerciseId, to);
+            if (!agreesToBan(docs, exerciseOf(exerciseId), session.swaps)) return;
+            onMark(exerciseId, { ban: banToday() });
+            openSheet("ban", exerciseId);
+          }}
           onSwapBack={() => swap(swapRow.exerciseId, options.back!)}
           onClose={closeSheet}
         />
       )}
     </main>
+  );
+}
+
+type StarProps = { exercise: Exercise; onMark: SessionProps["onMark"] };
+
+function Star({ exercise: { id, favorite }, onMark }: StarProps) {
+  return (
+    <button className="star" aria-label="Favorite" aria-pressed={favorite} onClick={() => onMark(id, { favorite: !favorite })}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z" />
+      </svg>
+    </button>
   );
 }
 

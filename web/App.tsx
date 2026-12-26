@@ -17,6 +17,7 @@ import {
   libraryOf,
   liveCycle,
   loggedTotal,
+  type Mark,
   openTotal,
   positionIn,
   type SessionChange,
@@ -53,6 +54,9 @@ type Screen = "home" | "setup" | "session";
 export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredDoc[] }) {
   const [docs, setDocs] = useState(initialDocs);
   const [saveError, setSaveError] = useState<string>();
+  /** `mark`: what failed. Another mark must not clear it. */
+  const [markFailure, setMarkFailure] = useState<{ mark: string; message: string }>();
+  const markError = markFailure?.message;
   // Also set during a discard. Here, not in the session screen: the user can go back and resume during the save.
   const [finishing, setFinishing] = useState(false);
   const cycle = liveCycle(docs);
@@ -153,7 +157,10 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
 
   function open(screen: Screen) {
     history.pushState(null, "");
-    if (screen === "setup") setSaveError(undefined);
+    if (screen === "setup") {
+      setSaveError(undefined);
+      setMarkFailure(undefined);
+    }
     setNow(Date.now());
     setScreen(screen);
   }
@@ -199,6 +206,18 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
       return saved;
     } catch (error) {
       setSaveError((error as Error).message);
+    }
+  }
+
+  async function markExercise(exerciseId: string, mark: Mark) {
+    // A second failure must show, and be announced, again.
+    const key = `${exerciseId} ${Object.keys(mark)}`;
+    setMarkFailure((failure) => (failure?.mark === key ? undefined : failure));
+    const exercise = libraryOf(docs).find((e) => e.id === exerciseId)!;
+    try {
+      store(await put(db, { id: `exercise:${exerciseId}`, kind: "exercise", body: { ...exercise, ...mark } }));
+    } catch (error) {
+      setMarkFailure({ mark: key, message: (error as Error).message });
     }
   }
 
@@ -287,7 +306,10 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
     );
   }
   if (place) return <History docs={docs} place={place} onPlace={changePlace} />;
-  if (screen === "setup") return <Setup key={shown} docs={docs} cycle={cycle} saveError={saveError} onStart={start} />;
+  if (screen === "setup") {
+    const errors = { saveError, markError };
+    return <Setup key={shown} docs={docs} cycle={cycle} {...errors} onMark={markExercise} onStart={start} />;
+  }
   if (screen === "session" && run) {
     return (
       <SessionScreen
@@ -297,15 +319,18 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
         timer={timer}
         now={now}
         saveError={saveError}
+        markError={markError}
         finishing={finishing}
         onLog={(...change) => update(logSets(run, ...change, Date.now()))}
         onEdit={(body) => update(applyEdit(run, body, Date.now()))}
+        onMark={markExercise}
         onTimer={changeTimer}
         onStop={() => timer?.kind === "work" && update(applyStep(run, stopWork(timer, Date.now())))}
         onFinish={() => finishSession(Date.now())}
       />
     );
   }
+  const error = saveError ?? markError;
   const resumable = run && isResumable(run.doc, !!timer, now);
   return (
     <Home
@@ -316,7 +341,7 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
       signOutButton={signOutButton}
     >
       <SyncNotice problem={syncProblem} error={syncError} />
-      {saveError && <SaveError error={saveError} />}
+      {error && <SaveError error={error} />}
       {resumable && <ResumeBanner session={run.doc.body} />}
       <button className="btn btn-primary" onClick={() => open(resumable ? "session" : "setup")}>
         {resumable ? "Resume workout" : "Start workout"}

@@ -217,6 +217,17 @@ html:has(dialog[open]) { overflow: hidden; }
   display: grid; gap: var(--space-4); padding: var(--space-5) var(--space-4);
   overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere;
 }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.sheet-head > h2 { min-width: 0; }
+.sheet-text > .btn-quiet { justify-self: start; padding: 0; }
+.star {
+  display: grid; place-items: center; flex: none; width: var(--target); height: var(--target); padding: 0;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0;
+  color: var(--ink); background: none; border: 0; border-radius: var(--radius-control); cursor: pointer; transition: transform var(--fast);
+}
+.star:active { transform: scale(0.97); }
+.star svg { width: 1.75rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.star[aria-pressed="true"] svg { fill: currentColor; }
 :is(.sheet-text, .columns) h3 { font-size: var(--text-m); font-weight: 600; }
 .sheet-text :is(ol, ul) { display: grid; gap: var(--space-1); padding-left: var(--space-5); }
 .sheet-actions .btn { padding-block: var(--space-2); line-height: 1.2; }

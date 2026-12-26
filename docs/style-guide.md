@@ -130,7 +130,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Link drawn as a button (Watch video): secondary, no underline.
 - Reshuffle: secondary, full width, session setup, between the status line and the exercises. Invalid minutes: disabled, "Reshuffle (check minutes)". When the new session has no new main exercise, the status line says "About 28 min. Reshuffle found no other main exercise."
 - Start set: secondary, full width of the card, below the set rows. Names the first open row ("Start set 2"). `duration` only; hidden while a countdown runs.
-- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Discard session, Sign out, Add a set, Remove set, Past sets, Swap, Remove, Add back.
+- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Discard session, Sign out, Add a set, Remove set, Past sets, Swap, Remove, Add back, Never again.
 - Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
 - Pressed: `scale(0.97)` over `--fast`.
 
@@ -175,6 +175,9 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Exercise name, then Setup, Steps, Cues, Mistakes; headings `--text-m` 600. An empty section is left out.
 - Text scrolls. Footer stays: Close, Watch video, both secondary. No yellow: the sheet has no primary action.
 - From the open card the footer also holds Swap and Skip, secondary, equal width, above Close and Watch video. Not for its harder variant.
+- From the open card, not for its harder variant: Favorite right of the name, Never again (quiet, left) after the text.
+- Favorite: 48 × 48 px star, inline SVG, `--ink`, no border. Outline = off, filled = on, with `aria-pressed`. The sheet stays open.
+- Never again bans at once and opens the reason sheet. Open sets are skipped. For a banned exercise it reads "Restore" and lifts the ban.
 - Swap and Skip that cannot act stay and say why: "Swap (sets logged)", "No swap", "Skip (all sets logged)".
 - Swap closes the how-to before the swap sheet opens. After Skip the next open card takes the focus; without one, Finish; with Finish disabled, the screen title.
 - Close, Esc, a backdrop tap and the back gesture close it; focus returns to the name.
@@ -187,6 +190,15 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - No how-to from here: one sheet at a time.
 - Focus returns to the row's Swap button.
 - In a session Swap in the how-to sheet opens it. The new exercise's card opens and its name takes the focus; Close returns the focus to the name. "Swap back" shows until a set is logged. A countdown that logs a set under the sheet closes it.
+
+**Reason sheet.** Same shell, after a ban. Title "Pull-up banned", one line that says the reason is optional.
+- Hurts, Dislike, No equipment, Too hard, Boring: secondary, full width. A tap saves the reason and closes.
+- Footer: Close, Restore. Restore lifts the ban, adds the row back and opens its card.
+- Without a logged set the swap sheet follows, if it has something to offer. Its Close leaves the exercise skipped.
+- Closed for good, it returns the focus to the control that opened the first sheet; if that is gone, to the open card's name, else Finish, else the screen title. In session setup: to the row's Swap button, or the screen title when the ban disables it.
+- In session setup the banned exercise's row counts as removed, without Add back.
+
+**Never again question.** The browser's own confirm, after a swap, for every third session in a row that swaps the exercise out: "Never again Pull-up? You swapped it out 3 sessions in a row." Yes bans it, keeps the swap and opens the reason sheet. Swap back never asks, nor does swapping out an exercise swapped in during this session.
 
 **Sign-in screen.** Title "Workout", one line of text, primary "Sign in" at the bottom. No input: the passkey names the user. An error shows above the button as plain text with `role="alert"`, no `--danger`.
 
@@ -223,7 +235,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - At 320 px the rest buttons wrap below the time.
 - The time uses `role="timer"`.
 
-**Save-error bar.** On top of the timer bar in the same sticky block: `--bg`, 1 px `--line` top border, message with `role="alert"`, Reload (secondary, full width). It stays off the yellow: its `--ink` text is unreadable there in the dark theme. In session setup it sits above Back and Start.
+**Save-error bar.** On top of the timer bar in the same sticky block: `--bg`, 1 px `--line` top border, message with `role="alert"`, Reload (secondary, full width). It stays off the yellow: its `--ink` text is unreadable there in the dark theme. In session setup it sits above Back and Start. "Could not save. Reload and try again. (disk full)". A failed star or ban shows here too, once the sheet closes; a later session save does not clear it.
 
 ## Icon
 

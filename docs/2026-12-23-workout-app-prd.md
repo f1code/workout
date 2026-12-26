@@ -93,18 +93,18 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 ### 6.5 Ban ("Never again")
 
-- N1 M "Never again" on any exercise (how-to sheet in a session, cycle review, finish screen) bans it at once, offline too. Optional reason: hurts, dislike, no equipment, too hard, boring.
+- N1 M "Never again" on any exercise (how-to sheet in a session, cycle review, finish screen) bans it at once, offline too. Optional reason: hurts, dislike, no equipment, too hard, boring. The app asks for it after the ban; that sheet also holds Restore.
 - N2 M The ban is a mark on the library exercise, with reason and date. It holds across cycles.
 - N3 M Banned exercises never return. Picker skips them; generation, revision and exercise requests receive the list with reasons and leave them out.
 - N4 M Lint rejects AI output naming a banned exercise. For reason `hurts`, the prompt also bars the same movement under another name.
-- N5 M Profile lists bans. "Restore" lifts one; the exercise returns where the active cycle still prescribes it.
+- N5 M Profile lists bans. "Restore" lifts one, as it does right after the ban and in the how-to sheet of a banned exercise; the exercise returns where the active cycle still prescribes it.
 - N6 S After a ban, app offers a replacement request, prefilled and editable: "Replace Overhead press (strength, vertical push). Reason: hurts."
 - N7 S Replacement proposals keep the role (slot, pattern, phases) and follow the reason: hurts → different joint angle or lower load; no equipment → owned equipment; too hard → easier variant.
 - N8 S Accepted replacement inherits the old prescription's priority, phases and anchor mark, and links to it.
-- N9 S Mid-session: ban and swap through the offline picker; the offer waits for the finish screen. Offline: the offer waits as a note on cycle review.
+- N9 S Mid-session: a ban skips the exercise's open sets, then, without a logged set, opens the swap sheet of the offline picker; the offer waits for the finish screen. Offline: the offer waits as a note on cycle review.
 - N10 S Lint sets the offer's weight: role still covered → small link; role now empty → warning naming the hole.
 - N11 S Reason `hurts` offers to add a line to profile limitations.
-- N12 S Three swaps of the same exercise in a row prompt "Never again?".
+- N12 S Three swaps of the same exercise in a row prompt "Never again?": swapped out in each of the last three sessions that proposed it, today's included, before start or mid-session. After a "no" it asks again at six.
 
 ### 6.6 Favorite
 
@@ -141,7 +141,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 - L5 M Duration sets: countdown with start/stop; logs actual seconds. 5 s lead-in before each run. Per side: one start runs both sides, side two as long as side one, and logs one value.
 - L6 M Per-side exercises show "each side".
 - L7 M Add or remove a set.
-- L8 M The how-to sheet of the open card (H1) also holds the actions on its exercise: swap, skip, favorite, never again. A harder variant's sheet does not. Skip drops the open sets and keeps the logged ones; the row stays, with "Add back". Swap and skip stop a countdown of that exercise, which logs nothing; a rest keeps running.
+- L8 M The how-to sheet of the open card (H1) also holds the actions on its exercise: swap, skip, favorite, never again. A harder variant's sheet does not. For a banned exercise never again reads "Restore". Skip drops the open sets and keeps the logged ones; the row stays, with "Add back". Swap and skip stop a countdown of that exercise, which logs nothing; a rest keeps running.
 - L9 L Add an exercise from the cycle.
 - L10 M Adjust remaining time mid-session ("10 min left", "+10 min"): app trims or extends the remaining list (§7).
 - L11 M Session clock and remaining estimate visible.

@@ -14,6 +14,7 @@ import {
   lastMinutes,
   libraryOf,
   liveCycle,
+  localDate,
   minutesLeft,
   nextOpen,
   parseMinutes,
@@ -29,6 +30,7 @@ import {
   skip,
   swapIn,
   swapOptions,
+  swapStreak,
   setsText,
   setText,
   type Swaps,
@@ -580,6 +582,31 @@ describe("a reshuffled and swapped session", () => {
     const { shown, leftOut, ...pickOnly } = body.pick;
     expect(next(done({}))).toEqual(next(done({ swaps: undefined, removed: [], pick: pickOnly })));
   });
+});
+
+test("a swap streak counts back to the last session that kept or removed the exercise", () => {
+  const docs = fixtureDocs();
+  const swappedOut = { swaps: [{ from: "pull-up", to: "plank" }] };
+  const kept = { exercises: [row("pull-up", [set(5)])] };
+  const streak = (...newestFirst: Partial<Session>[]) =>
+    swapStreak(
+      newestFirst.map((over, i) => {
+        const doc = finished(docs, NOW - i * DAY, [row("plank", [set(30)])]);
+        return { ...doc, id: `session:${i}`, body: { ...doc.body, ...over } } as StoredDoc;
+      }),
+      "pull-up",
+    );
+  expect(streak()).toBe(0);
+  expect(streak(swappedOut, {}, swappedOut, kept, swappedOut), "a session without it does not count").toBe(2);
+  expect(streak(swappedOut, { removed: ["pull-up"] }, swappedOut)).toBe(1);
+  const swappedIn = { ...kept, swaps: [{ from: "plank", to: "pull-up" }] };
+  expect(streak(swappedOut, swappedIn, swappedOut), "swapped in, not proposed").toBe(2);
+  expect(streak({ ...swappedOut, finishedAt: null }, swappedOut), "running").toBe(1);
+});
+
+test("the local date follows the device's calendar", () => {
+  expect(localDate(new Date(2026, 0, 5, 0, 1).getTime())).toBe("2026-01-05");
+  expect(localDate(new Date(2026, 11, 26, 23, 59).getTime())).toBe("2026-12-26");
 });
 
 describe("swap and skip mid-session", () => {

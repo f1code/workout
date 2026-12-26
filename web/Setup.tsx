@@ -1,6 +1,7 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { pick, type PickedExercise, swapCandidates } from "../core/picker.ts";
 import type { Exercise } from "../core/schema.ts";
+import { agreesToBan, BanSheet, banToday } from "./Ban.tsx";
 import { HowToSheet } from "./HowTo.tsx";
 import { ReloadButton } from "./ReloadButton.tsx";
 import { CloseButton, Sheet, SheetOpener } from "./Sheet.tsx";
@@ -12,6 +13,7 @@ import {
   lastMinutes,
   libraryOf,
   mainIds,
+  type Mark,
   parseMinutes,
   pickInput,
   reshuffle,
@@ -30,10 +32,12 @@ type SetupProps = {
   docs: StoredDoc[];
   cycle: CycleDoc;
   saveError: string | undefined;
+  markError: string | undefined;
+  onMark: (exerciseId: string, mark: Mark) => void;
   onStart: (session: SessionChange) => Promise<void>;
 };
 
-export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
+export function Setup({ docs, cycle, saveError, markError, onMark, onStart }: SetupProps) {
   // Fixed while the screen is open: until a reshuffle the same minutes give the same session.
   const [opened] = useState({ docs, cycle });
   const [draw, setDraw] = useState<Draw>(() => ({ now: Date.now(), seed: randomSeed() }));
@@ -45,15 +49,28 @@ export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
   const [howTo, setHowTo] = useState<Exercise>();
   /** `proposedId` of the row whose sheet is open: the row's exercise changes under it. */
   const [swapping, setSwapping] = useState<string>();
+  /** Exercise id. */
+  const [banning, setBanning] = useState<string>();
   const [saving, setSaving] = useState(false);
 
+  // The ban can disable the Swap button that opened the sheet.
+  useEffect(() => {
+    if (!banning) return;
+    return () => {
+      if (document.activeElement === document.body) document.querySelector("h1")?.focus();
+    };
+  }, [banning]);
+
   const library = libraryOf(opened.docs);
+  // From the live docs: `opened` misses a ban made on this screen.
+  const banned = libraryOf(docs).filter((e) => e.ban && !library.find(({ id }) => id === e.id)?.ban).map(({ id }) => id);
+  const out = new Set([...removed, ...banned]);
   const minutes = parseMinutes(text);
   const input = minutes === undefined ? undefined : { ...pickInput(opened.docs, opened.cycle, draw), minutes };
   const picked = input && pick(input);
   const swapped = applySwaps(picked?.exercises ?? [], swaps);
   const { rows, applied } = swapped;
-  const kept = without(rows, removed);
+  const kept = without(rows, out);
   const seconds = kept.reduce((sum, { estimatedSeconds }) => sum + estimatedSeconds, 0);
 
   const lastShown = draw.shown?.at(-1);
@@ -64,9 +81,12 @@ export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
   const ending = nothingNew ? ". Reshuffle found no other main exercise." : kept.length ? "" : ".";
   const status = estimate + ending;
 
+  // Not under the sheet: screen readers would miss it.
+  const error = saveError ?? (banning ? undefined : markError);
+
   const exerciseOf = (id: string) => library.find((e) => e.id === id)!;
-  const candidatesFor = (id: string) => swapCandidates(input!, kept, id, [...removed, ...swaps.keys()]);
-  const swappedFrom = (id: string) => applied.find(({ to }) => to === id)?.from;
+  const candidatesFor = (id: string) => swapCandidates(input!, kept, id, [...out, ...swaps.keys()]);
+  const swappedFrom = (id: string) => applied.find(({ from, to }) => to === id && !banned.includes(from))?.from;
   // Not `rows`: Remove can come between the dialog closing and its close event.
   const swapRow = kept.find(({ proposedId }) => proposedId === swapping);
 
@@ -78,7 +98,7 @@ export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
   }
 
   function reshuffleAll() {
-    setDraw(reshuffle(draw, randomSeed(), picked!.exercises, removed, swaps));
+    setDraw(reshuffle(draw, randomSeed(), picked!.exercises, out, swaps));
     setReshuffledAt(minutes);
     setRemoved(new Set());
     setSwaps(new Map());
@@ -93,7 +113,7 @@ export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
   async function start() {
     if (!input || !picked) return;
     setSaving(true);
-    await onStart(sessionChange({ docs, cycleId: opened.cycle.id, draw, input, picked, swapped, removed, startedAt: Date.now() }));
+    await onStart(sessionChange({ docs, cycleId: opened.cycle.id, draw, input, picked, swapped, removed: out, startedAt: Date.now() }));
     setSaving(false);
   }
 
@@ -147,8 +167,8 @@ export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
           {(row) => {
             const exercise = exerciseOf(row.exerciseId);
             const { id, name } = exercise;
-            const [Name, label] = removed.has(id) ? (["del", "Add back"] as const) : (["span", "Remove"] as const);
-            const canSwap = !removed.has(id) && (swappedFrom(id) || candidatesFor(id).length > 0);
+            const [Name, label] = out.has(id) ? (["del", "Add back"] as const) : (["span", "Remove"] as const);
+            const canSwap = !out.has(id) && (swappedFrom(id) || candidatesFor(id).length > 0);
             return (
               <li key={row.proposedId}>
                 <SheetOpener className="row-toggle" onOpen={() => setHowTo(exercise)}>
@@ -156,7 +176,7 @@ export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
                   <span className="small muted">{doseText(row, exercise)}</span>
                 </SheetOpener>
                 <div className="row-actions">
-                  {!removed.has(id) && (
+                  {!out.has(id) && (
                     <SheetOpener
                       className="btn btn-quiet"
                       aria-label={`${canSwap ? "Swap" : "No swap for"} ${name}`}
@@ -166,9 +186,11 @@ export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
                       {canSwap ? "Swap" : "No swap"}
                     </SheetOpener>
                   )}
-                  <button className="btn btn-quiet" aria-label={`${label} ${name}`} onClick={() => toggle(id)}>
-                    {label}
-                  </button>
+                  {!banned.includes(id) && (
+                    <button className="btn btn-quiet" aria-label={`${label} ${name}`} onClick={() => toggle(id)}>
+                      {label}
+                    </button>
+                  )}
                 </div>
               </li>
             );
@@ -176,7 +198,7 @@ export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
         </ExerciseGroups>
       )}
       <div className="actions actions-sticky">
-        {saveError && <SaveError error={saveError} />}
+        {error && <SaveError error={error} />}
         <div className="start-row">
           <BackButton />
           <button
@@ -195,9 +217,24 @@ export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
           exercise={exerciseOf(swapRow.exerciseId)}
           candidates={candidatesFor(swapRow.exerciseId).map((row) => ({ row, exercise: exerciseOf(row.exerciseId) }))}
           swappedOut={library.find(({ id }) => id === swappedFrom(swapRow.exerciseId))}
-          onSwap={(to) => swap(swapRow.exerciseId, to)}
+          onSwap={(to) => {
+            const { exerciseId } = swapRow;
+            swap(exerciseId, to);
+            if (!agreesToBan(docs, exerciseOf(exerciseId), applied)) return;
+            onMark(exerciseId, { ban: banToday() });
+            setSwapping(undefined);
+            setBanning(exerciseId);
+          }}
           onSwapBack={() => swap(swappedFrom(swapRow.exerciseId)!, undefined)}
           onClose={() => setSwapping(undefined)}
+        />
+      )}
+      {banning && (
+        <BanSheet
+          exercise={libraryOf(docs).find(({ id }) => id === banning)!}
+          onMark={onMark}
+          onRestore={() => onMark(banning, { ban: null })}
+          onClose={() => setBanning(undefined)}
         />
       )}
     </main>
@@ -241,7 +278,7 @@ export function SwapSheet<Row extends Parameters<typeof doseText>[0]>({
 export function SaveError({ error }: { error: string }) {
   return (
     <>
-      <p role="alert">Could not save the session. Reload and try again. ({error})</p>
+      <p role="alert">Could not save. Reload and try again. ({error})</p>
       <ReloadButton />
     </>
   );
