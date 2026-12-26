@@ -8,6 +8,7 @@
   "scripts": {
     "build": "vite build",
     "start": "node server/main.ts",
+    "check": "npm run typecheck && npm test && node core/schema.ts && npm run build",
     "harness": "vitest run harness",
     "test": "vitest run",
     "typecheck": "tsc && tsc -p tsconfig.node.json"

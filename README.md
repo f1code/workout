@@ -8,6 +8,7 @@ npm test
 npm run harness # simulated cycles only; npm test includes them
 npm run typecheck
 npm run build   # writes dist/
+npm run check   # typecheck, test, schema load, build; gates review and merge
 npm start       # serves dist/ on PORT, default 8080
 ```
 
