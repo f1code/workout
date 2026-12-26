@@ -1,5 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { pick, type PickedExercise } from "../core/picker.ts";
+import type { Exercise } from "../core/schema.ts";
+import { HowToButton, HowToSheet } from "./HowTo.tsx";
 import { ReloadButton } from "./ReloadButton.tsx";
 import {
   type CycleDoc,
@@ -24,6 +26,7 @@ export function Setup({ docs, cycle, onStart }: SetupProps) {
   const [text, setText] = useState(() => String(lastMinutes(docs)));
   const [custom, setCustom] = useState(!CHIPS.includes(text));
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const [howTo, setHowTo] = useState<Exercise>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -104,10 +107,10 @@ export function Setup({ docs, cycle, onStart }: SetupProps) {
             const [Name, label] = removed.has(id) ? (["del", "Add back"] as const) : (["span", "Remove"] as const);
             return (
               <li key={id}>
-                <div>
-                  <Name className="row-name">{name}</Name>
-                  <p className="small muted">{doseText(row, exercise)}</p>
-                </div>
+                <HowToButton className="row-toggle" onOpen={() => setHowTo(exercise)}>
+                  <Name className="row-name how-to-name">{name}</Name>
+                  <span className="small muted">{doseText(row, exercise)}</span>
+                </HowToButton>
                 <button className="btn btn-quiet" aria-label={`${label} ${name}`} onClick={() => toggle(id)}>
                   {label}
                 </button>
@@ -130,6 +133,7 @@ export function Setup({ docs, cycle, onStart }: SetupProps) {
           </button>
         </div>
       </div>
+      {howTo && <HowToSheet exercise={howTo} onClose={() => setHowTo(undefined)} />}
     </main>
   );
 }

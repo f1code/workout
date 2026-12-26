@@ -67,6 +67,7 @@ h2 { font-size: var(--text-l); font-weight: 700; line-height: 1.25; letter-spaci
   background: transparent; border: var(--stroke) solid var(--ink); border-radius: var(--radius-control);
   cursor: pointer; transition: transform var(--fast);
 }
+a.btn { display: grid; place-items: center; text-align: center; text-decoration: none; }
 .btn:active { transform: scale(0.97); }
 .btn-primary {
   min-height: var(--target-primary);
@@ -111,12 +112,16 @@ del { color: var(--muted); }
   font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer;
 }
 .row-toggle > * { display: block; }
+.how-to-name { text-decoration: underline; text-underline-offset: 0.2em; }
+del.how-to-name { text-decoration-line: underline line-through; }
+.badge { display: block; font-weight: 600; }
 
 .rows > .card {
   display: grid; justify-content: stretch; gap: var(--space-3); margin: var(--space-2) 0; padding: var(--space-4);
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-surface);
 }
 .card h3 { font-size: var(--text-l); font-weight: 700; line-height: 1.25; }
+.cue { margin-top: var(--space-2); }
 .card-actions { display: flex; flex-wrap: wrap; justify-content: space-between; }
 
 .sets { display: grid; gap: var(--space-2); padding: 0; list-style: none; overflow-wrap: normal; }
@@ -147,6 +152,26 @@ del { color: var(--muted); }
 /* Keeps a focused row clear of the sticky bar, which grows with a save error. */
 html:has(.actions-sticky) { scroll-padding-bottom: calc(var(--target-primary) + var(--space-7)); }
 html:has(.actions-sticky [role="alert"]) { scroll-padding-bottom: 16rem; }
+
+.sheet {
+  width: 100%; max-width: 30rem; max-height: 85dvh; margin: auto auto 0; padding: 0; overflow: hidden;
+  color: var(--ink); background: var(--surface);
+  border: 0; border-radius: var(--radius-surface) var(--radius-surface) 0 0;
+  transition: transform var(--slow);
+}
+.sheet[open] { display: flex; }
+@starting-style { .sheet[open] { transform: translateY(100%); } }
+.sheet::backdrop { background: rgb(0 0 0 / 0.5); }
+html { scrollbar-gutter: stable; }
+html:has(dialog[open]) { overflow: hidden; }
+.sheet-content { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.sheet-text {
+  display: grid; gap: var(--space-4); padding: var(--space-5) var(--space-4);
+  overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere;
+}
+.sheet-text h3 { font-size: var(--text-m); font-weight: 600; }
+.sheet-text :is(ol, ul) { display: grid; gap: var(--space-1); padding-left: var(--space-5); }
+.sheet-actions { padding: var(--space-3) var(--space-4) max(var(--space-3), env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 
 .position-now { display: flex; align-items: baseline; gap: var(--space-2); }
 .position-track { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-1); margin-top: var(--space-3); }
