@@ -1,11 +1,13 @@
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, test, vi } from "vitest";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
-import { pick } from "../core/picker.ts";
+import { pick, type PickedExercise, swapCandidates } from "../core/picker.ts";
 import type { LoggedSet, Session } from "../core/schema.ts";
 import {
+  applySwaps,
   type CycleDoc,
   doseText,
+  type Draw,
   finish,
   lastMinutes,
   libraryOf,
@@ -19,10 +21,12 @@ import {
   prefill,
   previousLog,
   recordOf,
+  reshuffle,
   type SessionExercise,
   sessionChange,
   setsText,
   setText,
+  type Swaps,
   unfinishedSession,
   withLog,
 } from "./session.ts";
@@ -37,13 +41,13 @@ function fixtureDocs(updatedAt = 1): StoredDoc[] {
   return parsed.docs.map((doc) => ({ ...doc, updatedAt, deleted: false, unsent: true }) as StoredDoc);
 }
 
-function start(docs: StoredDoc[], removed: string[] = [], minutes = 30) {
+function start(docs: StoredDoc[], removed: string[] = [], minutes = 30, draw: Draw = { now: NOW, seed: 7 }, swaps: Swaps = new Map()) {
   const cycle = liveCycle(docs)!;
-  const input = { ...pickInput(docs, cycle, NOW, 7), minutes };
+  const input = { ...pickInput(docs, cycle, draw), minutes };
   const picked = pick(input);
-  const change = sessionChange({ docs, cycleId: cycle.id, input, picked, removed: new Set(removed), startedAt: NOW + 5 });
+  const change = sessionChange({ docs, cycleId: cycle.id, draw, input, picked, swapped: applySwaps(picked.exercises, swaps), removed: new Set(removed), startedAt: NOW + 5 });
   if (change.kind !== "session") throw new Error("no session");
-  return { change, picked };
+  return { change, picked, input };
 }
 
 const stored = (change: Change, over: Partial<StoredDoc> = {}) =>
@@ -83,7 +87,7 @@ test("pick input takes the newest live cycle and its live prescriptions only", (
   ];
 
   expect(liveCycle(docs)).toBe(cycle);
-  const input = pickInput(docs, cycle, NOW, 7);
+  const input = pickInput(docs, cycle, { now: NOW, seed: 7 });
   expect(input.cycle.prescriptions).toEqual(prescriptions.slice(2).map(({ body }) => body));
   expect(input).toMatchObject({ history: [], cyclePosition: 0, now: NOW, seed: 7 });
 });
@@ -186,7 +190,7 @@ test("finished sessions give history and position; other cycles count for histor
   // 2 sets × (6 reps × 3 s + 60 s rest) + 45 s
   expect(mine.body.trainedMinutes).toBeCloseTo(201 / 60);
   expect(positionIn(all, cycle.id)).toBe(mine.body.trainedMinutes);
-  expect(pickInput(all, cycle, NOW, 7)).toMatchObject({
+  expect(pickInput(all, cycle, { now: NOW, seed: 7 })).toMatchObject({
     cyclePosition: mine.body.trainedMinutes,
     history: [
       { startedAt: 2, exercises: [{ exerciseId: "pull-up", slot: "strength", sets: [set(6)] }] },
@@ -224,8 +228,8 @@ describe("the next session's target", () => {
   const cycle = liveCycle(docs)!;
 
   function next(all: StoredDoc[], now: number) {
-    const input = { ...pickInput(all, cycle, now, 7), minutes: 15 };
-    return sessionChange({ docs: all, cycleId: cycle.id, input, picked: pick(input), removed: new Set(), startedAt: now });
+    const { change } = start(all, [], 15, { now, seed: 7 });
+    return { ...change, body: { ...change.body, startedAt: now } };
   }
 
   /** The row after one finished session per entry; an entry is `[day, ...sets]`. */
@@ -376,4 +380,96 @@ test.each([
   [[set(9, 12.5)], undefined, false, "12.5 × 9", ""],
 ] as const)("sets text %#", (sets, measure, perSide, values, unit) => {
   expect(setsText([...sets], measure && { measure, perSide })).toEqual({ values, unit });
+});
+
+describe("swaps", () => {
+  const picked = (exerciseId: string) => ({ exerciseId }) as PickedExercise;
+  const swaps = (...pairs: [from: string, to: string][]): Swaps => new Map(pairs.map(([from, to]) => [from, picked(to)]));
+  const apply = (proposal: string[], map: Swaps) => {
+    const { rows, applied } = applySwaps(proposal.map(picked), map);
+    return { ids: rows.map((row) => `${row.proposedId}>${row.exerciseId}`), applied };
+  };
+
+  test("a chain keeps the row and records each step in order", () => {
+    expect(apply(["x", "a"], swaps(["a", "b"], ["b", "c"]))).toEqual({
+      ids: ["x>x", "a>c"],
+      applied: [{ from: "a", to: "b" }, { from: "b", to: "c" }],
+    });
+  });
+
+  test("a swap to an exercise the session already holds does not apply", () => {
+    expect(apply(["a", "b"], swaps(["a", "b"]))).toEqual({ ids: ["a>a", "b>b"], applied: [] });
+    expect(apply(["a", "x"], swaps(["a", "b"], ["x", "b"]))).toEqual({ ids: ["a>b", "x>x"], applied: [{ from: "a", to: "b" }] });
+    expect(apply(["a", "c"], swaps(["a", "b"], ["b", "c"]))).toEqual({ ids: ["a>b", "c>c"], applied: [{ from: "a", to: "b" }] });
+  });
+});
+
+describe("a reshuffled and swapped session", () => {
+  const docs = fixtureDocs();
+  const first = start(docs);
+  const [gone, swappedOut] = first.picked.exercises.filter(({ slot }) => slot !== "warmup").map((e) => e.exerciseId) as [string, string];
+  const draw = reshuffle({ now: NOW, seed: 7 }, 8, first.picked.exercises, new Set([gone]), new Map([[swappedOut, first.picked.exercises[0]!]]));
+
+  const second = start(docs, [], 30, draw);
+  const { exercises } = second.picked;
+  const from = exercises.findLast(({ slot }) => slot !== "cooldown")!.exerciseId;
+  const [to] = swapCandidates(second.input, exercises, from, []) as [PickedExercise];
+  const removed = exercises[0]!.exerciseId;
+  const { change } = start(docs, [removed], 30, draw, new Map([[from, to]]));
+  const { body } = change;
+
+  test("keeps refused exercises out, of the proposal and of the candidates", () => {
+    expect(draw.leftOut).toEqual([gone, swappedOut]);
+    const ids = exercises.map((e) => e.exerciseId);
+    for (const id of draw.leftOut!) expect(ids).not.toContain(id);
+    for (const { exerciseId } of exercises) {
+      for (const c of swapCandidates(second.input, exercises, exerciseId, [])) expect(draw.leftOut).not.toContain(c.exerciseId);
+    }
+  });
+
+  test("does not suggest a refused exercise as the harder variant", () => {
+    const pair = fixtureDocs().filter(
+      (doc) => doc.kind !== "prescription" || ["scapular-pull-up", "pull-up"].includes(doc.body.exerciseId),
+    );
+    const top = windsurfCamp.cycle.prescriptions.find((p) => p.exerciseId === "scapular-pull-up")!.reps![1]!;
+    const sets = [set(top), set(top), set(top)];
+    const all = [...pair, finished(pair, NOW, [{ ...row("scapular-pull-up", sets), slot: "warmup" }])];
+    const suggested = (docs: StoredDoc[], leftOut: string[]) =>
+      start(docs, [], 30, { now: NOW + 3e8, seed: 7, leftOut }).picked.exercises.find((e) => e.exerciseId === "scapular-pull-up")!
+        .suggestHarder;
+    expect(suggested(all, ["pull-up"])).toBe(false);
+    const unprescribed = all.filter((doc) => doc.kind !== "prescription" || doc.body.exerciseId !== "pull-up");
+    expect(suggested(unprescribed, [])).toBe(true);
+  });
+
+  test("replays from the stored doc", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const { unsent, ...doc } = await put(await openDb(), change);
+    expect(Doc.parse(doc)).toEqual(doc);
+    expect(body).toMatchObject({ swaps: [{ from, to: to.exerciseId }], removed: [removed] });
+
+    const { state, pickerVersion, ...stored } = body.pick;
+    const input = { ...pickInput(docs, liveCycle(docs)!, stored), cyclePosition: state.cyclePosition, minutes: state.minutes };
+    const replayed = pick(input);
+    expect(replayed.pickerVersion).toBe(pickerVersion);
+    const swaps: Swaps = new Map(body.swaps!.map(({ from, to }) => [from, { exerciseId: to } as PickedExercise]));
+    const ids = applySwaps(replayed.exercises, swaps).rows.map((row) => row.exerciseId);
+    expect(ids.filter((id) => !body.removed.includes(id))).toEqual(body.exercises.map((e) => e.exerciseId));
+  });
+
+  test("a later reshuffle adds to what the first left out and showed", () => {
+    const next = reshuffle(draw, 9, exercises, new Set([removed]), new Map());
+    expect(next.leftOut).toEqual([gone, swappedOut, removed]);
+    expect(next.shown).toHaveLength(2);
+    expect(next.shown![0]).toEqual(draw.shown![0]);
+  });
+
+  test("the next proposal does not see the swap", () => {
+    const logged = { ...body, exercises: body.exercises.map((e) => ({ ...e, log: e.log.map(() => set(e.target)) })) };
+    const done = (over: Partial<Session>) =>
+      stored({ ...change, body: finish({ ...logged, ...over }, libraryOf(docs), NOW + 9) });
+    const next = (session: StoredDoc) => start([...docs, session], [], 30, { now: NOW + 1e8, seed: 5 }).picked;
+    const { shown, leftOut, ...pickOnly } = body.pick;
+    expect(next(done({}))).toEqual(next(done({ swaps: undefined, removed: [], pick: pickOnly })));
+  });
 });

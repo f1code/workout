@@ -1,59 +1,24 @@
-import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import type { Exercise } from "../core/schema.ts";
+import { Sheet } from "./Sheet.tsx";
 
 type SheetProps = { exercise: Exercise; onClose: () => void };
 
 export function HowToSheet({ exercise, onClose }: SheetProps) {
   const { setup, steps, cues, mistakes } = exercise.howTo;
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  const pressedBackdrop = useRef(false);
   const online = useOnline();
-
-  // Not autoFocus: it runs before showModal(), which then records the title as the element to refocus on close.
-  useEffect(() => {
-    dialogRef.current!.showModal();
-    titleRef.current!.focus();
-  }, []);
-
-  const close = () => dialogRef.current!.close();
   return (
-    <dialog
-      ref={dialogRef}
-      className="sheet"
-      aria-labelledby="how-to-title"
-      onClose={onClose}
-      // The content covers the dialog, so only the backdrop targets it, or a drag from the text to the backdrop.
-      onPointerDown={(event) => {
-        pressedBackdrop.current = event.target === event.currentTarget;
-      }}
-      onClick={(event) => {
-        if (pressedBackdrop.current && event.target === event.currentTarget) close();
-      }}
-    >
-      <div className="sheet-content">
-        <div className="sheet-text">
-          <h2 ref={titleRef} id="how-to-title" tabIndex={-1}>
-            {exercise.name}
-          </h2>
-          {setup.trim() && (
-            <section>
-              <h3>Setup</h3>
-              <p>{setup}</p>
-            </section>
-          )}
-          <Items title="Steps" items={steps} list="ol" />
-          <Items title="Cues" items={cues} list="ul" />
-          <Items title="Mistakes" items={mistakes} list="ul" />
-        </div>
-        <div className="sheet-actions start-row">
-          <button className="btn" onClick={close}>
-            Close
-          </button>
-          <VideoLink exercise={exercise} online={online} />
-        </div>
-      </div>
-    </dialog>
+    <Sheet title={exercise.name} action={<VideoLink exercise={exercise} online={online} />} onClose={onClose}>
+      {setup.trim() && (
+        <section>
+          <h3>Setup</h3>
+          <p>{setup}</p>
+        </section>
+      )}
+      <Items title="Steps" items={steps} list="ol" />
+      <Items title="Cues" items={cues} list="ul" />
+      <Items title="Mistakes" items={mistakes} list="ul" />
+    </Sheet>
   );
 }
 
@@ -86,24 +51,6 @@ export function VideoLink({ exercise: { name, videoQuery, videoUrl }, online }: 
     <a className="btn" href={videoUrl ?? search} target="_blank" rel="noreferrer">
       Watch video
     </a>
-  );
-}
-
-type ButtonProps = { className: string; onOpen: () => void; children: ReactNode };
-
-export function HowToButton({ className, onOpen, children }: ButtonProps) {
-  return (
-    <button
-      className={className}
-      aria-haspopup="dialog"
-      onClick={(event) => {
-        // Safari does not focus a clicked button; the sheet returns focus here on close.
-        event.currentTarget.focus();
-        onOpen();
-      }}
-    >
-      {children}
-    </button>
   );
 }
 

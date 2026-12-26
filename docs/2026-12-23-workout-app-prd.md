@@ -126,11 +126,11 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 - T1 M Minutes: chips 15 / 30 / 45 / 60 + custom, range 15–120.
 - T2 M App shows the proposed session: ordered exercises, sets × target, estimated minutes.
 - T3 M Works offline; appears instantly.
-- T4 M Reshuffle: another valid session for the same minutes.
+- T4 M Reshuffle: another valid session for the same minutes. Swaps and removals clear; the exercises removed or swapped out stay out until setup closes. The app says when no other main exercise is left.
 - T5 M Per exercise before start: swap, remove.
 - T6 L Pin as planned session; the next start on any device offers it.
 - T7 M Start.
-- T8 M Swap offers up to 3 candidates ranked by picker score: same pattern first, then same slot with another pattern. Warmups and cooldowns: from their own slot. Main exercises: same pattern from any main slot. A candidate runs at `minSets` where its full sets do not fit, even past the minutes. It changes today's session only.
+- T8 M Swap offers up to 3 candidates ranked by picker score: same pattern first, then same slot with another pattern. Warmups and cooldowns: from their own slot. Main exercises: same pattern from any main slot. A candidate runs at `minSets` where its full sets do not fit, even past the minutes. It keeps the dose shown there, also after a change of minutes. A swap holds while its exercise is still proposed and the one swapped in is not; the last one can be undone. It changes today's session only.
 
 ### 6.9 Session run
 
@@ -166,7 +166,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 ### 6.11 How-to
 
-- H1 M Tap the exercise name (in the expanded card during a session, anywhere else in lists) → sheet: setup, steps, cues, mistakes, "Watch video".
+- H1 M Tap the exercise name (in the expanded card during a session, anywhere else in lists) → sheet: setup, steps, cues, mistakes, "Watch video". Exception: swap candidates, where a tap swaps.
 - H2 M Video: `videoUrl` when pinned, else YouTube search for `videoQuery`.
 - H3 M Text works offline; video button disabled offline.
 - H4 S Open card shows up to three cues inline; collapsed rows badge never-done exercises.
@@ -249,7 +249,7 @@ Mid-session adjust (L10): rerun both passes on the remaining time.
 - More time: main exercises join by steps 5 to 8, below the last logged one, in slot order. What the session held before stays out.
 - Time left over adds sets by step 9 to main exercises without a logged set.
 
-Reshuffle (T4): new seed; staleness of the main picks halves in both passes, once per proposal shown since setup opened. Where the result holds no main exercise outside the last proposal, the picker rebuilds it with the best-scoring allowed one that fits: an anchor goes first in pass 1, a rotating exercise first in pass 2, exempt from one-per-pattern and the health hold.
+Reshuffle (T4): new seed; the exercises removed or swapped out since setup opened leave the prescriptions, and no longer count as a harder variant to suggest; staleness of the main picks halves in both passes, once per proposal shown since setup opened. Where the result holds no main exercise outside the last proposal, the picker rebuilds it with the best-scoring allowed one that fits: an anchor goes first in pass 1, a rotating exercise first in pass 2, exempt from one-per-pattern and the health hold.
 
 ## 8. Cycle content
 
@@ -420,7 +420,7 @@ Decided 2026-12-25; see `docs/adr/`. Hosting (image, Dokku app) ships with the M
 - Push: `POST /api/docs` with `{docs}`, at most 1 MB, answers 204. It stores all docs or, when one is malformed (400), none. A doc replaces the stored one only when its `updatedAt` is later (S3); others are skipped without error.
 - Pull: `GET /api/docs?cursor=N` answers `{docs, cursor}`: docs with `seq > N`, deleted ones and the device's own included, and the user's highest `seq`. No paging.
 - Push and pull need the header `X-User`: the user id in `localStorage`. The server answers 401 when it differs from the sign-in session's user, as after someone else enrolls in the same browser. Neither renews the sign-in session.
-- Session doc keeps pick input `{state, now, seed, pickerVersion}` and its trained minutes; `state` is `{cycleId, cyclePosition, minutes}`: references, no snapshot; each logged exercise keeps its `restSec`, so trained minutes stay computable after a revision drops the prescription. `trainedMinutes` is null until `finishedAt` is set, then frozen. Each exercise has `log`: one `{value, weightKg}` per set row, null = not logged; `value` is reps or seconds, `weightKg` is null without weight. Each exercise also keeps its `weightKg` target (null = none, or the user enters it), the `range` it is logged under and `suggestHarder`, so sync or a reload mid-session moves no target. The three are optional: older sessions lack them. Feedback doc keeps a full replay snapshot.
+- Session doc keeps pick input `{state, now, seed, pickerVersion}` and its trained minutes; `state` is `{cycleId, cyclePosition, minutes}`: references, no snapshot; each logged exercise keeps its `restSec`, so trained minutes stay computable after a revision drops the prescription. `trainedMinutes` is null until `finishedAt` is set, then frozen. Each exercise has `log`: one `{value, weightKg}` per set row, null = not logged; `value` is reps or seconds, `weightKg` is null without weight. Each exercise also keeps its `weightKg` target (null = none, or the user enters it), the `range` it is logged under and `suggestHarder`, so sync or a reload mid-session moves no target. The three are optional: older sessions lack them. Three more are present only when not empty: `pick.shown` (the main picks of each proposal a reshuffle replaced), `pick.leftOut` (the exercises removed or swapped out before a reshuffle) and `swaps` (`{from, to}` in order). `removed` holds ids after the swaps. Replay: pick without `leftOut`, apply `swaps`, drop `removed`. Feedback doc keeps a full replay snapshot.
 - The running timer sits in `localStorage`, tagged with the session's `startedAt`; it never syncs.
 - Four LLM operations. Generate (with optional question round), revise and request exercise share one schema; equipment conversion (A6) has its own, `ProfileReply`. Server builds the prompt, calls the model, lints, retries (P6) and enforces allowlist and limits (P9, E10).
 - LLM operations run as jobs, detached from the request: POST returns a job id, client polls (P3). Dokku nginx cuts requests at 60 s (`proxy-read-timeout`; GradeBee task 200). Pending proposals live in a `jobs` table outside `docs`, so a rejected one leaves nothing (P8).

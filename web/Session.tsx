@@ -1,6 +1,6 @@
 import { type FocusEvent, type Ref, useEffect, useRef, useState } from "react";
 import type { Exercise, LoggedSet, Session } from "../core/schema.ts";
-import { HowToButton, HowToSheet } from "./HowTo.tsx";
+import { HowToSheet } from "./HowTo.tsx";
 import { BackButton, ExerciseGroups, SaveError } from "./Setup.tsx";
 import {
   doseText,
@@ -18,6 +18,7 @@ import {
   setText,
   textsOf,
 } from "./session.ts";
+import { SheetOpener } from "./Sheet.tsx";
 import type { StoredDoc } from "./store.ts";
 import { TimerBar } from "./TimerBar.tsx";
 import { startWork, type Timer } from "./timer.ts";
@@ -228,17 +229,17 @@ function ExerciseCard(props: CardProps) {
     <li className="card">
       <div>
         <h3 ref={nameRef} tabIndex={-1}>
-          <HowToButton className="row-toggle how-to-name" onOpen={() => onHowTo(exercise)}>
+          <SheetOpener className="row-toggle how-to-name" onOpen={() => onHowTo(exercise)}>
             {exercise.name}
-          </HowToButton>
+          </SheetOpener>
         </h3>
         <p className="small muted">{doseText(row, exercise)}</p>
         {harder && (
           <p className="small">
             Ready for a harder variant:{" "}
-            <HowToButton className="row-toggle how-to-name" onOpen={() => onHowTo(harder)}>
+            <SheetOpener className="row-toggle how-to-name" onOpen={() => onHowTo(harder)}>
               {harder.name}
-            </HowToButton>
+            </SheetOpener>
           </p>
         )}
         {cues && <p className="cue">{cues}</p>}

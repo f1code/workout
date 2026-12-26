@@ -1,21 +1,30 @@
 import { type ReactNode, useState } from "react";
-import { pick, type PickedExercise } from "../core/picker.ts";
+import { pick, type PickedExercise, swapCandidates } from "../core/picker.ts";
 import type { Exercise } from "../core/schema.ts";
-import { HowToButton, HowToSheet } from "./HowTo.tsx";
+import { HowToSheet } from "./HowTo.tsx";
 import { ReloadButton } from "./ReloadButton.tsx";
+import { CloseButton, Sheet, SheetOpener } from "./Sheet.tsx";
 import {
+  applySwaps,
   type CycleDoc,
   doseText,
+  type Draw,
   lastMinutes,
+  libraryOf,
+  mainIds,
   parseMinutes,
   pickInput,
+  reshuffle,
   type SessionChange,
   sessionChange,
+  type Swaps,
   without,
 } from "./session.ts";
 import type { StoredDoc } from "./store.ts";
 
 const CHIPS = ["15", "30", "45", "60"];
+
+const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]!;
 
 type SetupProps = {
   docs: StoredDoc[];
@@ -25,21 +34,55 @@ type SetupProps = {
 };
 
 export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
-  // Fixed while the screen is open: the same minutes give the same session.
-  const [base] = useState(() =>
-    pickInput(docs, cycle, Date.now(), crypto.getRandomValues(new Uint32Array(1))[0]!),
-  );
+  // Fixed while the screen is open: until a reshuffle the same minutes give the same session.
+  const [opened] = useState({ docs, cycle });
+  const [draw, setDraw] = useState<Draw>(() => ({ now: Date.now(), seed: randomSeed() }));
   const [text, setText] = useState(() => String(lastMinutes(docs)));
   const [custom, setCustom] = useState(!CHIPS.includes(text));
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const [swaps, setSwaps] = useState<Swaps>(new Map());
+  const [reshuffledAt, setReshuffledAt] = useState<number>();
   const [howTo, setHowTo] = useState<Exercise>();
+  /** `proposedId` of the row whose sheet is open: the row's exercise changes under it. */
+  const [swapping, setSwapping] = useState<string>();
   const [saving, setSaving] = useState(false);
 
+  const library = libraryOf(opened.docs);
   const minutes = parseMinutes(text);
-  const input = minutes === undefined ? undefined : { ...base, minutes };
+  const input = minutes === undefined ? undefined : { ...pickInput(opened.docs, opened.cycle, draw), minutes };
   const picked = input && pick(input);
-  const kept = picked ? without(picked.exercises, removed) : [];
+  const swapped = applySwaps(picked?.exercises ?? [], swaps);
+  const { rows, applied } = swapped;
+  const kept = without(rows, removed);
   const seconds = kept.reduce((sum, { estimatedSeconds }) => sum + estimatedSeconds, 0);
+
+  const lastShown = draw.shown?.at(-1);
+  // The picker compares with the last proposal at any minutes; the line answers the tap.
+  const nothingNew =
+    picked && lastShown && minutes === reshuffledAt && mainIds(picked.exercises).every((id) => lastShown.includes(id));
+  const estimate = kept.length ? `About ${Math.round(seconds / 60)} min` : "No exercises in this session";
+  const plain = kept.length ? estimate : `${estimate}.`;
+  const status = nothingNew ? `${estimate}. Reshuffle found no other main exercise.` : plain;
+
+  const exerciseOf = (id: string) => library.find((e) => e.id === id)!;
+  const candidatesFor = (id: string) => swapCandidates(input!, kept, id, [...removed, ...swaps.keys()]);
+  const swappedFrom = (id: string) => applied.find(({ to }) => to === id)?.from;
+  // Not `rows`: Remove can come between the dialog closing and its close event.
+  const swapRow = kept.find(({ proposedId }) => proposedId === swapping);
+
+  function swap(from: string, to: PickedExercise | undefined) {
+    const next = new Map(swaps);
+    if (to) next.set(from, to);
+    else next.delete(from);
+    setSwaps(next);
+  }
+
+  function reshuffleAll() {
+    setDraw(reshuffle(draw, randomSeed(), picked!.exercises, removed, swaps));
+    setReshuffledAt(minutes);
+    setRemoved(new Set());
+    setSwaps(new Map());
+  }
 
   function toggle(id: string) {
     const next = new Set(removed);
@@ -50,7 +93,7 @@ export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
   async function start() {
     if (!input || !picked) return;
     setSaving(true);
-    await onStart(sessionChange({ docs, cycleId: cycle.id, input, picked, removed, startedAt: Date.now() }));
+    await onStart(sessionChange({ docs, cycleId: opened.cycle.id, draw, input, picked, swapped, removed, startedAt: Date.now() }));
     setSaving(false);
   }
 
@@ -93,27 +136,40 @@ export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
         )}
       </fieldset>
       <p id="setup-status" role="status" className={minutes === undefined ? "invalid" : undefined}>
-        {minutes === undefined
-          ? "Enter whole minutes from 15 to 120."
-          : kept.length
-            ? `About ${Math.round(seconds / 60)} min`
-            : "No exercises in this session."}
+        {/* A new node on each reshuffle: screen readers announce it even when the text stays. */}
+        <span key={draw.seed}>{minutes === undefined ? "Enter whole minutes from 15 to 120." : status}</span>
       </p>
+      <button className="btn" disabled={!picked} onClick={reshuffleAll}>
+        {picked ? "Reshuffle" : "Reshuffle (check minutes)"}
+      </button>
       {picked && (
-        <ExerciseGroups exercises={picked.exercises}>
+        <ExerciseGroups exercises={rows}>
           {(row) => {
-            const exercise = base.library.find(({ id }) => id === row.exerciseId)!;
+            const exercise = exerciseOf(row.exerciseId);
             const { id, name } = exercise;
             const [Name, label] = removed.has(id) ? (["del", "Add back"] as const) : (["span", "Remove"] as const);
+            const canSwap = !removed.has(id) && (swappedFrom(id) || candidatesFor(id).length > 0);
             return (
-              <li key={id}>
-                <HowToButton className="row-toggle" onOpen={() => setHowTo(exercise)}>
+              <li key={row.proposedId}>
+                <SheetOpener className="row-toggle" onOpen={() => setHowTo(exercise)}>
                   <Name className="row-name how-to-name">{name}</Name>
                   <span className="small muted">{doseText(row, exercise)}</span>
-                </HowToButton>
-                <button className="btn btn-quiet" aria-label={`${label} ${name}`} onClick={() => toggle(id)}>
-                  {label}
-                </button>
+                </SheetOpener>
+                <div className="row-actions">
+                  {!removed.has(id) && (
+                    <SheetOpener
+                      className="btn btn-quiet"
+                      aria-label={`${canSwap ? "Swap" : "No swap for"} ${name}`}
+                      disabled={!canSwap}
+                      onOpen={() => setSwapping(row.proposedId)}
+                    >
+                      {canSwap ? "Swap" : "No swap"}
+                    </SheetOpener>
+                  )}
+                  <button className="btn btn-quiet" aria-label={`${label} ${name}`} onClick={() => toggle(id)}>
+                    {label}
+                  </button>
+                </div>
               </li>
             );
           }}
@@ -134,7 +190,44 @@ export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
         </div>
       </div>
       {howTo && <HowToSheet exercise={howTo} onClose={() => setHowTo(undefined)} />}
+      {swapRow && (
+        <SwapSheet
+          exercise={exerciseOf(swapRow.exerciseId)}
+          candidates={candidatesFor(swapRow.exerciseId).map((row) => ({ row, exercise: exerciseOf(row.exerciseId) }))}
+          swappedOut={library.find(({ id }) => id === swappedFrom(swapRow.exerciseId))}
+          onSwap={(to) => swap(swapRow.exerciseId, to)}
+          onSwapBack={() => swap(swappedFrom(swapRow.exerciseId)!, undefined)}
+          onClose={() => setSwapping(undefined)}
+        />
+      )}
     </main>
+  );
+}
+
+type SwapProps = {
+  exercise: Exercise;
+  candidates: { row: PickedExercise; exercise: Exercise }[];
+  swappedOut: Exercise | undefined;
+  onSwap: (to: PickedExercise) => void;
+  onSwapBack: () => void;
+  onClose: () => void;
+};
+
+function SwapSheet({ exercise, candidates, swappedOut, onSwap, onSwapBack, onClose }: SwapProps) {
+  const back = swappedOut && (
+    <CloseButton className="btn" onPick={onSwapBack}>
+      Swap back to {swappedOut.name}
+    </CloseButton>
+  );
+  return (
+    <Sheet title={`Swap ${exercise.name}`} action={back} onClose={onClose}>
+      {candidates.map(({ row, exercise }) => (
+        <CloseButton key={exercise.id} className="btn candidate" onPick={() => onSwap(row)}>
+          <span>{exercise.name}</span>
+          <span className="small muted">{doseText(row, exercise)}</span>
+        </CloseButton>
+      ))}
+    </Sheet>
   );
 }
 

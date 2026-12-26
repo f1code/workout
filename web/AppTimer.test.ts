@@ -74,7 +74,7 @@ async function openSession(row: Partial<Session["exercises"][number]> = {}) {
 test("the suggested harder variant opens its own how-to", async () => {
   await openSession({ exerciseId: "scapular-pull-up", suggestHarder: true });
   await tap(button("Pull-up"));
-  expect(document.querySelector("#how-to-title")!.textContent).toBe("Pull-up");
+  expect(document.querySelector("#sheet-title")!.textContent).toBe("Pull-up");
 });
 
 const failNextSave = (db: IDBDatabase, error = new Error("disk full")) =>

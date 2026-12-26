@@ -1,6 +1,6 @@
 import { cyclePosition as sumPosition, openSeconds, trainedMinutes as estimateTrained } from "../core/estimate.ts";
 import type { HistorySession, PickedExercise, PickedSession, PickInput } from "../core/picker.ts";
-import { type Exercise, LoggedSet, rangeOf, type Session, SessionMinutes } from "../core/schema.ts";
+import { type Exercise, isMain, LoggedSet, rangeOf, type Session, SessionMinutes } from "../core/schema.ts";
 import type { Change, StoredDoc } from "./store.ts";
 
 export type CycleDoc = Extract<StoredDoc, { kind: "cycle" }>;
@@ -58,13 +58,18 @@ const wholeNumber = (text: string) => (/^\s*\d+\s*$/.test(text) ? Number(text) :
 
 export const parseMinutes = (text: string) => SessionMinutes.safeParse(wholeNumber(text)).data;
 
+/** What a proposal depends on besides the docs and the minutes; `leftOut` exercises are no candidates either. */
+export type Draw = Omit<Session["pick"], "state" | "pickerVersion">;
+
 export function pickInput(
   docs: StoredDoc[],
   cycle: CycleDoc,
-  now: number,
-  seed: number,
+  { now, seed, shown, leftOut = [] }: Draw,
 ): Omit<PickInput, "minutes"> {
-  const library = libraryOf(live(docs));
+  // The picker suggests a harder variant that has no prescription; a left-out one lost its own below.
+  const library = libraryOf(live(docs)).map((e) =>
+    e.harderVariant && leftOut.includes(e.harderVariant) ? { ...e, harderVariant: null } : e,
+  );
   const ids = new Set(library.map(({ id }) => id));
   const prefix = cycle.id.replace("cycle:", "prescription:");
   const prescriptions = live(docs)
@@ -72,7 +77,7 @@ export function pickInput(
     .filter(({ id }) => id.startsWith(`${prefix}:`))
     .map(({ body }) => body)
     // A backup's docs are checked one by one, so it can miss an exercise.
-    .filter(({ exerciseId }) => ids.has(exerciseId));
+    .filter(({ exerciseId }) => ids.has(exerciseId) && !leftOut.includes(exerciseId));
   const history = finishedSessions(docs).map(
     ({ body }): HistorySession => ({
       startedAt: body.startedAt,
@@ -83,31 +88,70 @@ export function pickInput(
   );
   const profile = live(docs).find((doc) => doc.kind === "profile")?.body ?? { equipment: [] };
   const cyclePosition = positionIn(docs, cycle.id);
-  return { cycle: { ...cycle.body, prescriptions }, library, profile, history, cyclePosition, now, seed };
+  return { cycle: { ...cycle.body, prescriptions }, library, profile, history, cyclePosition, now, seed, shown };
 }
 
-export const without = (exercises: PickedExercise[], removed: ReadonlySet<string>) =>
+/** From the id swapped out to the exercise swapped in. */
+export type Swaps = ReadonlyMap<string, PickedExercise>;
+
+type SetupRow = PickedExercise & { proposedId: string };
+
+/** Skips a swap to an exercise the session already holds, as other minutes can propose it. */
+export function applySwaps(proposal: PickedExercise[], swaps: Swaps) {
+  const held = new Set(proposal.map(({ exerciseId }) => exerciseId));
+  const applied: NonNullable<Session["swaps"]> = [];
+  const rows = proposal.map((proposed): SetupRow => {
+    let row = proposed;
+    for (;;) {
+      const next = swaps.get(row.exerciseId);
+      if (!next || held.has(next.exerciseId)) return { ...row, proposedId: proposed.exerciseId };
+      held.add(next.exerciseId);
+      applied.push({ from: row.exerciseId, to: next.exerciseId });
+      row = next;
+    }
+  });
+  return { rows, applied };
+}
+
+export const mainIds = (exercises: PickedExercise[]) => exercises.filter(isMain).map(({ exerciseId }) => exerciseId);
+
+export function reshuffle(
+  { now, shown = [], leftOut = [] }: Draw,
+  seed: number,
+  proposal: PickedExercise[],
+  removed: ReadonlySet<string>,
+  swaps: Swaps,
+): Draw {
+  const out = [...new Set([...leftOut, ...removed, ...swaps.keys()])];
+  return { now, seed, shown: [...shown, mainIds(proposal)], ...(out.length > 0 && { leftOut: out }) };
+}
+
+export const without = <Row extends PickedExercise>(exercises: Row[], removed: ReadonlySet<string>) =>
   exercises.filter(({ exerciseId }) => !removed.has(exerciseId));
 
 type Start = {
   docs: StoredDoc[];
   cycleId: string;
+  draw: Draw;
   input: PickInput;
   picked: PickedSession;
+  swapped: ReturnType<typeof applySwaps>;
   /** May name exercises outside this proposal, removed at other minutes. */
   removed: ReadonlySet<string>;
   startedAt: number;
 };
 
 /** Overwrites an unfinished session, unless it has logged sets. */
-export function sessionChange({ docs, cycleId, input, picked, removed, startedAt }: Start): SessionChange {
-  const { cycle, cyclePosition, minutes, now, seed } = input;
+export function sessionChange(start: Start): SessionChange {
+  const { docs, cycleId, draw, input, picked, swapped, removed, startedAt } = start;
+  const { cycle, cyclePosition, minutes } = input;
+  const { rows, applied } = swapped;
   const prescriptions = new Map(cycle.prescriptions.map((p) => [p.exerciseId, p]));
   const body: Session = {
     startedAt,
     finishedAt: null,
-    pick: { state: { cycleId, cyclePosition, minutes }, now, seed, pickerVersion: picked.pickerVersion },
-    exercises: without(picked.exercises, removed).map(({ estimatedSeconds, ...exercise }) => {
+    pick: { state: { cycleId, cyclePosition, minutes }, ...draw, pickerVersion: picked.pickerVersion },
+    exercises: without(rows, removed).map(({ estimatedSeconds, proposedId, ...exercise }) => {
       const prescription = prescriptions.get(exercise.exerciseId)!;
       return {
         ...exercise,
@@ -116,7 +160,8 @@ export function sessionChange({ docs, cycleId, input, picked, removed, startedAt
         log: Array<null>(exercise.sets).fill(null),
       };
     }),
-    removed: picked.exercises.map(({ exerciseId }) => exerciseId).filter((id) => removed.has(id)),
+    removed: rows.map(({ exerciseId }) => exerciseId).filter((id) => removed.has(id)),
+    ...(applied.length > 0 && { swaps: applied }),
     trainedMinutes: null,
   };
   const unfinished = unfinishedSession(docs);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { CycleFile } from "./schema.ts";
+import { CycleFile, Session } from "./schema.ts";
 
 const howTo = { setup: "Stand tall", steps: ["Brace", "Press"], cues: [], mistakes: [] };
 
@@ -137,5 +137,26 @@ describe("rejects", () => {
     const result = CycleFile.safeParse(sampleWith(changes));
     const issues = result.error?.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
     expect(issues).toContainEqual({ path, message: expect.stringMatching(reason) });
+  });
+});
+
+describe("session", () => {
+  const before = {
+    startedAt: 1,
+    finishedAt: null,
+    pick: { state: { cycleId: "cycle:1", cyclePosition: 0, minutes: 30 }, now: 1, seed: 1, pickerVersion: 1 },
+    exercises: [{ exerciseId: "plank", slot: "core", anchor: false, sets: 1, target: 30, restSec: 0, log: [null] }],
+    removed: [],
+    trainedMinutes: null,
+  };
+
+  test("one from before reshuffle and swaps stays valid, unchanged", () => {
+    expect(Session.parse(before)).toEqual(before);
+  });
+
+  test("reshuffle and swaps are kept", () => {
+    const pick = { ...before.pick, shown: [["plank"], []], leftOut: ["plank"] };
+    const after = { ...before, pick, swaps: [{ from: "side-plank", to: "plank" }] };
+    expect(Session.parse(after)).toEqual(after);
   });
 });

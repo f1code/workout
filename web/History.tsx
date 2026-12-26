@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Exercise, LoggedSet } from "../core/schema.ts";
-import { HowToButton, HowToSheet } from "./HowTo.tsx";
+import { HowToSheet } from "./HowTo.tsx";
 import { BackButton, ExerciseGroups } from "./Setup.tsx";
 import {
   finishedSessions,
@@ -12,6 +12,7 @@ import {
   type SessionExercise,
   setsText,
 } from "./session.ts";
+import { SheetOpener } from "./Sheet.tsx";
 import type { StoredDoc } from "./store.ts";
 
 /** Stored as `history.state`. The ids can be stale: a sync can delete the session. */
@@ -77,9 +78,9 @@ export function History({ docs, place, onPlace }: HistoryProps) {
               <>
                 <h2 tabIndex={-1}>
                   {exercise ? (
-                    <HowToButton className="row-toggle how-to-name" onOpen={() => setHowTo(exercise)}>
+                    <SheetOpener className="row-toggle how-to-name" onOpen={() => setHowTo(exercise)}>
                       {exercise.name}
-                    </HowToButton>
+                    </SheetOpener>
                   ) : (
                     exerciseId
                   )}
@@ -156,9 +157,9 @@ function SessionDetail({ exercises, exerciseOf, onHowTo, onPastSets }: DetailPro
         return (
           <li key={id}>
             {exercise ? (
-              <HowToButton className="row-toggle" onOpen={() => onHowTo(exercise)}>
+              <SheetOpener className="row-toggle" onOpen={() => onHowTo(exercise)}>
                 {text}
-              </HowToButton>
+              </SheetOpener>
             ) : (
               <div>{text}</div>
             )}

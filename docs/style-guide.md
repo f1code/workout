@@ -128,8 +128,9 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Primary: `--accent` fill, `--on-accent` text, `--accent-edge` border, height `--target-primary`, full width, `--text-l` at 800. One per screen, at the bottom. Session setup keeps it in a sticky bar, Back on its left. Finish follows the last exercise in a session, not sticky, Back on its left: the timer bar takes the bottom edge.
 - Secondary: transparent, `--ink` border and text.
 - Link drawn as a button (Watch video): secondary, no underline.
+- Reshuffle: secondary, full width, session setup, between the status line and the exercises. Invalid minutes: disabled, "Reshuffle (check minutes)". When the new session has no new main exercise, the status line says "About 28 min. Reshuffle found no other main exercise."
 - Start set: secondary, full width of the card, below the set rows. Names the first open row ("Start set 2"). `duration` only; hidden while a countdown runs.
-- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Discard session, Sign out, Add a set, Remove set, Past sets.
+- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Discard session, Sign out, Add a set, Remove set, Past sets, Swap, Remove.
 - Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
 - Pressed: `scale(0.97)` over `--fast`.
 
@@ -149,7 +150,11 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - At 320 px the last value may wrap.
 - Below the rows: Add a set, Remove set (quiet).
 
-**Collapsed exercise row.** Min height 56 px, 1 px `--line` below, name at 600, dose in `--muted` `--text-s`. The dose shows the target, not the range: "3 sets of 8 reps, each side", "3 sets of 30 s". With a target load: "3 sets of 8 reps at 12.5 kg, each side". In session setup the row ends in a quiet Remove button; a removed row keeps its place, name crossed out in `--muted`, button "Add back".
+**Collapsed exercise row.** Min height 56 px, 1 px `--line` below, name at 600, dose in `--muted` `--text-s`. The dose shows the target, not the range: "3 sets of 8 reps, each side", "3 sets of 30 s". With a target load: "3 sets of 8 reps at 12.5 kg, each side". In session setup the row ends in quiet Swap and Remove buttons.
+- Next to a name under 10 rem wide, as at 320 px, the buttons wrap below it, right-aligned.
+- No candidate: Swap is disabled and reads "No swap".
+- A swapped-in exercise takes the row's place.
+- A removed row keeps its place, name crossed out in `--muted`, one button: "Add back".
 
 **Exercise name.** Underlined = opens the how-to sheet: the setup row (name and dose are one button), the open card's title and its harder variant, a session detail's row (name and sets are one button) and the title of past sets, min height `--target`. A removed row keeps underline and line-through. A collapsed session row has no underline: its tap expands the row.
 
@@ -165,6 +170,12 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Close, Esc, a backdrop tap and the back gesture close it; focus returns to the name.
 - Slides in over `--slow`, closes at once.
 - May cover the timer bar.
+
+**Swap sheet.** Same shell as the how-to sheet (`web/Sheet.tsx`). Title "Swap Pull-up".
+- Up to 3 candidates, best first: secondary buttons, full width, text left, name above dose (`--muted` `--text-s`). A tap swaps and closes.
+- Footer: Close. On a swapped row also "Swap back to Pull-up" (secondary): undoes that row's last swap.
+- No how-to from here: one sheet at a time.
+- Focus returns to the row's Swap button.
 
 **Sign-in screen.** Title "Workout", one line of text, primary "Sign in" at the bottom. No input: the passkey names the user. An error shows above the button as plain text with `role="alert"`, no `--danger`.
 
@@ -222,7 +233,7 @@ Ink dumbbell on a full-bleed `--accent` square. Glyph fits the maskable safe zon
 
 ## Motion
 
-- Motion answers a tap only: button press (`--fast`), check fill (`--fast`), timer bar colour change (`--slow`), how-to sheet slide (`--slow`).
+- Motion answers a tap only: button press (`--fast`), check fill (`--fast`), timer bar colour change (`--slow`), sheet slide (`--slow`).
 - No entrance animation, no looping animation. The countdown changes digits, nothing pulses.
 - `prefers-reduced-motion: reduce` sets both durations to 0.
 

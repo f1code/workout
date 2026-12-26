@@ -190,6 +190,11 @@ export const Session = z.strictObject({
     }),
     now: EpochMs,
     seed: z.int(),
+    // Optional, as is `swaps`: absent when empty, so a build from before them reads the doc.
+    /** Reshuffle: the main picks of each proposal it replaced. */
+    shown: z.array(z.array(Id)).optional(),
+    /** Reshuffle: the exercises removed or swapped out before it. */
+    leftOut: z.array(Id).optional(),
     pickerVersion: Count,
   }),
   exercises: z
@@ -213,7 +218,10 @@ export const Session = z.strictObject({
       }),
     )
     .min(1),
+  /** Ids after the swaps. */
   removed: z.array(Id),
+  /** In order: an exercise swapped in can be swapped out by a later one. */
+  swaps: z.array(z.strictObject({ from: Id, to: Id })).optional(),
   /** Frozen at finish: later estimate changes must not move the cycle position. */
   trainedMinutes: z.number().nonnegative().nullable(),
 }).refine(({ finishedAt, trainedMinutes }) => (finishedAt === null) === (trainedMinutes === null), {
