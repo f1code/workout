@@ -409,7 +409,7 @@ Decided 2026-12-25; see `docs/adr/`. Hosting (image, Dokku app) ships with the M
 - Three LLM operations share one schema: generate (with optional question round), revise, request exercise. Server builds the prompt, calls the model, lints, retries (P6) and enforces allowlist and limits (P9, E10).
 - LLM operations run as jobs, detached from the request: POST returns a job id, client polls (P3). Dokku nginx cuts requests at 60 s (`proxy-read-timeout`; GradeBee task 200). Pending proposals live in a `jobs` table outside `docs`, so a rejected one leaves nothing (P8).
 - LLM prod: Messages API, `claude-opus-5-6`, structured output; org needs 30-day data retention.
-- LLM dev: Agent SDK on the Claude Code login through `/api/generate` dev middleware; same handler as prod, transport differs. `settingSources: []`, no built-in tools, auto memory off, `strictMcpConfig: true`, `ANTHROPIC_API_KEY` unset. Disk cache keyed by hash(prompt, schema, model). Confirm prompt changes on the prod path.
+- LLM dev: `claude -p` on the Claude Code login, called by `server/generate.ts`: no setting sources, built-in tools, MCP servers or auto memory; `ANTHROPIC_API_KEY` unset. Disk cache `.cache/llm/`, keyed by hash(prompt, `claude` arguments): schema, model, effort and system prompt among them. The first browser caller adds dev middleware: same handler as prod, transport differs. Confirm prompt changes on the prod path.
 
 Reasons and rejected options: `docs/adr/` 0001 (Node, shared `core/`), 0002 (Dokku, SQLite), 0003 (LLM jobs).
 

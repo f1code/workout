@@ -1,7 +1,7 @@
 import type { Exercise, Prescription } from "./schema.ts";
 
-const SECONDS_PER_REP = 3;
-const SETUP_SECONDS = 45;
+export const SECONDS_PER_REP = 3;
+export const SETUP_SECONDS = 45;
 
 /** `target` counts reps or seconds, by the exercise's `measure`. */
 export function estimateSeconds(

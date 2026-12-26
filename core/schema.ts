@@ -83,6 +83,14 @@ export const Exercise = z.strictObject({
 });
 export type Exercise = z.infer<typeof Exercise>;
 
+export const Library = z.array(Exercise).superRefine((library, ctx) => {
+  const seen = new Set<string>();
+  library.forEach(({ id }, i) => {
+    if (seen.has(id)) ctx.addIssue({ code: "custom", path: [i, "id"], message: `duplicate exercise id "${id}"` });
+    seen.add(id);
+  });
+});
+
 export const Prescription = z
   .strictObject({
     exerciseId: Id,
@@ -201,21 +209,11 @@ export type Session = z.infer<typeof Session>;
 export const CycleFile = z
   .strictObject({
     profile: Profile,
-    library: z.array(Exercise),
+    library: Library,
     cycle: Cycle,
   })
   .superRefine(({ library, cycle }, ctx) => {
-    const byId = new Map<string, Exercise>();
-    library.forEach((exercise, i) => {
-      if (byId.has(exercise.id)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["library", i, "id"],
-          message: `duplicate exercise id "${exercise.id}"`,
-        });
-      }
-      byId.set(exercise.id, exercise);
-    });
+    const byId = new Map(library.map((e) => [e.id, e]));
     cycle.prescriptions.forEach((p, i) => {
       const exercise = byId.get(p.exerciseId);
       if (!exercise) {
@@ -237,8 +235,3 @@ export const CycleFile = z
     });
   });
 export type CycleFile = z.infer<typeof CycleFile>;
-
-/** Omits the cross-field checks: JSON Schema output still needs `CycleFile` parsing. */
-export function cycleFileJsonSchema() {
-  return z.toJSONSchema(CycleFile);
-}
