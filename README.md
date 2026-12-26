@@ -22,6 +22,12 @@ node server/enroll.ts          # accounts: name, created, passkey, last use
 ssh dokku@workout.f1code.com run workout node server/enroll.ts <name>   # production
 ```
 
+Generate a cycle: needs a signed-in Claude Code. The input is a JSON file with `profile` and optional `library`, or a cycle file. Model answers, rejected ones too, stay in `.cache/llm/`: delete it to get a new cycle for the same input. `--out` must differ from the input file.
+
+```bash
+node server/generate.ts <input.json> "<goal>" [--minutes 135] [--out cycle.json]
+```
+
 Dev server with sign-in: Vite proxies `/api` to port 8080. Chromium: Safari may refuse the `Secure` cookie over http.
 
 ```bash

@@ -1,0 +1,210 @@
+import { z } from "zod";
+import { SECONDS_PER_REP, SETUP_SECONDS } from "./estimate.ts";
+import { type Finding, lint } from "./lint.ts";
+import { Cycle, CycleFile, Exercise, isMain, Library, PATTERNS, PHASES, Prescription, Profile, SLOTS } from "./schema.ts";
+
+export const RETRIES = 2;
+
+export const GenerateInput = z
+  .object({
+    profile: Profile,
+    library: Library.default([]),
+    goal: Cycle.shape.goal,
+    minutesPerWeek: Cycle.shape.minutesPerWeek,
+  })
+  .superRefine(({ library }, ctx) => {
+    const ids = new Set(library.map((e) => e.id));
+    library.forEach(({ harderVariant }, i) => {
+      if (harderVariant !== null && !ids.has(harderVariant)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["library", i, "harderVariant"],
+          message: `no exercise "${harderVariant}" in library`,
+        });
+      }
+    });
+  });
+export type GenerateInput = z.infer<typeof GenerateInput>;
+
+const Weight = z.number().positive();
+const ProposalPhase = z.strictObject({
+  slotWeights: z.strictObject({
+    power: Weight,
+    strength: Weight,
+    accessory: Weight,
+    core: Weight,
+    conditioning: Weight,
+  }),
+});
+const Count = z.int().positive();
+const { exerciseId, slot, focus, anchor, priority, phases, sets, minSets, restSec } = Prescription.shape;
+
+/** What the model writes. The user owns the omitted exercise fields. */
+export const Proposal = z.strictObject({
+  exercises: z.array(Exercise.omit({ videoUrl: true, favorite: true, ban: true })),
+  phases: z.strictObject({ base: ProposalPhase, build: ProposalPhase, peak: ProposalPhase }),
+  prescriptions: z.array(
+    z.strictObject({ exerciseId, slot, focus, anchor, priority, phases, sets, minSets, low: Count, high: Count, restSec }),
+  ),
+});
+export type Proposal = z.infer<typeof Proposal>;
+
+const UNSUPPORTED = ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength"] as const;
+
+/** Omits what structured output rejects: parse the output with `Proposal` too. */
+export function proposalJsonSchema(): object {
+  const { $schema, ...schema } = z.toJSONSchema(Proposal, {
+    target: "draft-7",
+    override: ({ jsonSchema }) => {
+      for (const keyword of UNSUPPORTED) delete jsonSchema[keyword];
+    },
+  });
+  return schema;
+}
+
+export function buildPrompt({ profile, library, goal, minutesPerWeek }: GenerateInput): string {
+  const usable = library
+    .filter((e) => !e.ban)
+    .map(({ id, name, pattern, measure, perSide, equipment, favorite }) =>
+      JSON.stringify({ id, name, pattern, measure, perSide, equipment, favorite }),
+    );
+  const banned = library
+    .filter((e) => e.ban)
+    .map(({ id, name, ban }) => JSON.stringify({ id, name, reason: ban!.reason ?? "not given" }));
+  return `Design a personal training cycle for this user.
+
+# Goal
+${goal}
+
+# Time
+${minutesPerWeek} minutes per week for 12 weeks. Three equal phases: ${PHASES.join(", ")}.
+An app picks each session of 15–120 minutes from your prescriptions for the current phase. It takes anchors first, then rotating exercises by priority × slot weight × days since last done.
+
+# Profile
+${JSON.stringify(profile)}
+"loads" are the available weights in kg; an item with an empty list has none.
+
+# Library: exercises the user knows
+${usable.join("\n") || "(empty)"}
+
+# Banned exercises, with the user's reason
+${banned.join("\n") || "(none)"}
+
+# Terms
+- Slots: ${SLOTS.join(", ")}.
+- Main exercise: any slot except warmup and cooldown. Rotating exercise: a main exercise with "anchor": false.
+- Patterns: ${PATTERNS.join(", ")}.
+- "low" and "high": the target range per set, in seconds for measure "duration", else in reps. Per side for "perSide" exercises.
+- "minSets": sets when time is short. "restSec": rest after each set.
+- "slotWeights": emphasis of each main slot in the phase, above 0. Shift them across phases to suit the goal.
+- "focus": "goal" for work specific to the goal, "health" for general health. Include both.
+- Time of one exercise in seconds: sets × (work + restSec) + ${SETUP_SECONDS}. work = reps × ${SECONDS_PER_REP}, or the seconds; doubled when "perSide".
+
+# Rules for the library
+- Reuse library exercises where they fit: write only their prescription, never list them in "exercises".
+- Prefer favorites that fit the goal. You may leave a favorite out.
+- Never prescribe a banned exercise or add it again. Reason "hurts" also bars the same movement under another name.
+- "exercises" holds new exercises only. Each needs an id and a name that no library or banned exercise has. Ids are kebab-case.
+- Respect the profile's limitations and experience.
+
+# Rules for the cycle
+- 25–30 prescriptions, one per exercise; 12–15 of them rotating.
+- Each phase has all 7 slots, and all 12 patterns among its main exercises. Warmups and cooldowns do not count toward patterns.
+- Each phase has 4–6 main anchors, at least one of them with focus "health".
+- Priority is an integer from 1 to 5. Rotating exercises use at least 3 distinct priorities; no priority is held by more than half of them.
+- low ≤ high and minSets ≤ sets; all are positive integers. Each prescription names at least one phase.
+- Reps: 1–30. Seconds: 10–1200 in slot conditioning, 10–120 in every other slot. restSec: 0–300.
+- Time at the top of the range: a warmup at most 3 min at minSets, a cooldown at most 2 min at minSets, every exercise at most 25 min at sets.
+- "equipment" lists names from the profile, spelled the same, for every new or prescribed exercise; empty for none.
+- Every new or prescribed exercise with measure "weight_reps" names exactly one equipment item with loads.
+- "harderVariant" is null or the id of a new or library exercise.
+- Each new exercise has setup text, at least 2 how-to steps, cues, mistakes, and a non-empty "videoQuery" for a YouTube search. Write no URL.`;
+}
+
+export function toCycleFile({ profile, library, goal, minutesPerWeek }: GenerateInput, proposal: Proposal): CycleFile {
+  const { base, build, peak } = proposal.phases;
+  const named = new Set([
+    ...proposal.prescriptions.map((p) => p.exerciseId),
+    ...proposal.exercises.map((e) => e.harderVariant),
+  ]);
+  const added = proposal.exercises
+    .filter((e) => named.has(e.id))
+    .map((e): Exercise => ({ ...e, videoUrl: null, favorite: false, ban: null }));
+  const all = [...library, ...added];
+  const timed = new Set(all.filter((e) => e.measure === "duration").map((e) => e.id));
+  return {
+    profile,
+    library: all,
+    cycle: {
+      goal,
+      minutesPerWeek,
+      totalMinutes: minutesPerWeek * 12,
+      phases: [
+        { name: "base", ...base },
+        { name: "build", ...build },
+        { name: "peak", ...peak },
+      ],
+      prescriptions: proposal.prescriptions.map(({ low, high, ...p }) => ({
+        ...p,
+        [timed.has(p.exerciseId) ? "seconds" : "reps"]: [low, high],
+        anchorByUser: false,
+        source: "generated",
+        replaces: null,
+      })),
+    },
+  };
+}
+
+/** PRD P4. Apart from `lint`: exercise requests may outgrow these counts. */
+function checkCounts({ cycle: { prescriptions } }: CycleFile): Finding[] {
+  const findings: Finding[] = [];
+  const check = (item: string, count: number, min: number, max: number) => {
+    if (count < min || count > max) {
+      findings.push({ rule: "counts", item, message: `${count} ${item}, needs ${min}–${max}` });
+    }
+  };
+  check("prescriptions", prescriptions.length, 25, 30);
+  check("rotating exercises", prescriptions.filter((p) => isMain(p) && !p.anchor).length, 12, 15);
+  return findings;
+}
+
+const schemaFindings = ({ issues }: z.ZodError) =>
+  issues.map(({ path, message }) => `${z.core.toDotPath(path)}: ${message}`);
+
+export type Generated = { file: CycleFile } | { findings: string[] };
+
+function check(input: GenerateInput, output: unknown): Generated {
+  if (output === undefined) return { findings: ["the answer held no structured output"] };
+  const proposal = Proposal.safeParse(output);
+  if (!proposal.success) return { findings: schemaFindings(proposal.error) };
+  const file = CycleFile.safeParse(toCycleFile(input, proposal.data));
+  if (!file.success) return { findings: schemaFindings(file.error) };
+  const findings = [...lint(file.data, input.library), ...checkCounts(file.data)];
+  if (findings.length) return { findings: findings.map((f) => `${f.rule}, ${f.item}: ${f.message}`) };
+  return { file: file.data };
+}
+
+/** The model call. Resolves to undefined when the answer held no structured output. */
+export type Ask = (prompt: string, schema: object) => Promise<unknown>;
+
+/** Throws a `ZodError` on bad input, before any model call. */
+export async function generate(rawInput: unknown, ask: Ask): Promise<Generated> {
+  const input = GenerateInput.parse(rawInput);
+  const schema = proposalJsonSchema();
+  const prompt = buildPrompt(input);
+  let note = "";
+  for (let attempt = 0; ; attempt++) {
+    const output = await ask(prompt + note, schema);
+    const result = check(input, output);
+    if ("file" in result || attempt === RETRIES) return result;
+    note = `\n\n${retryNote(result.findings, output)}`;
+  }
+}
+
+function retryNote(findings: string[], output: unknown): string {
+  const rejected = output === undefined ? "" : `\n\nThe rejected proposal:\n${JSON.stringify(output)}`;
+  return `# Your last proposal failed these checks
+${findings.map((f) => `- ${f}`).join("\n")}
+
+Fix every one, keep the rest, and answer with the whole proposal.${rejected}`;
+}

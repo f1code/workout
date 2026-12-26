@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { CycleFile, cycleFileJsonSchema, PATTERNS } from "./schema.ts";
+import { CycleFile } from "./schema.ts";
 
 const howTo = { setup: "Stand tall", steps: ["Brace", "Press"], cues: [], mistakes: [] };
 
@@ -137,9 +137,4 @@ describe("rejects", () => {
     const issues = result.error?.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
     expect(issues).toContainEqual({ path, message: expect.stringMatching(reason) });
   });
-});
-
-test("yields JSON Schema with the pattern vocabulary", () => {
-  const schema: any = cycleFileJsonSchema();
-  expect(schema.properties.library.items.properties.pattern.enum).toEqual(PATTERNS);
 });

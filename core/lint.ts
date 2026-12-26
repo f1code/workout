@@ -15,7 +15,8 @@ export type Rule =
   | "banned"
   | "video-url"
   | "duplicate-name"
-  | "library-changed";
+  | "library-changed"
+  | "counts";
 
 export type Finding = { rule: Rule; item: string; message: string };
 type Report = (rule: Rule, item: string, message: string) => void;
