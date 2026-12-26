@@ -129,7 +129,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Secondary: transparent, `--ink` border and text.
 - Link drawn as a button (Watch video): secondary, no underline.
 - Start set: secondary, full width of the card, below the set rows. Names the first open row ("Start set 2"). `duration` only; hidden while a countdown runs.
-- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Sign out, Add a set, Remove set.
+- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Discard session, Sign out, Add a set, Remove set.
 - Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
 - Pressed: `scale(0.97)` over `--fast`.
 
@@ -170,7 +170,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 
 **Sign out.** Quiet, last on Home and on "No cycle yet". The browser's own confirm asks first: "Sign out? This deletes all workout data on this device." A failure shows under the button: without a connection it says nothing was deleted; any other adds Reload.
 
-**Resume banner.** Home, above "Resume workout", while a session is unfinished and has a logged set or a running timer. "Session in progress" at 600, below it "5 of 14 sets logged, started 18:05" in `--muted` `--text-s`. No card, no fill.
+**Resume banner.** Home, above "Resume workout", while a session is unfinished and has a logged set or a running timer. "Session in progress" at 600, below it "5 of 14 sets logged, started 18:05" in `--muted` `--text-s`. No card, no fill. While it shows, Discard session (quiet) sits between "Resume workout" and Export data. Its dialog: "Discard session? 5 logged sets will not count.", or "Discard session? No sets logged."
 
 **Timer bar.** `position: sticky; bottom: 0`, full column width, bottom padding `--space-3`. The browser reserves its height. The bar takes the free space of a short session, so Finish keeps its place when the bar grows. `scroll-padding-bottom` has one rule per bar state: measure again when the bar changes.
 - Between rests: `--surface`, `--stroke` `--line` top border, one line: session clock left ("24:10", "1:04:10"), "About 16 min left" right, `--text-s` 600. Without open sets: "All sets logged".

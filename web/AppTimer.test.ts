@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import type { Session } from "../core/schema.ts";
 import { App } from "./App.tsx";
-import { openDb, type StoredDoc } from "./store.ts";
+import { openDb, readAll, type StoredDoc } from "./store.ts";
 import { parse } from "./transfer.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -82,4 +82,90 @@ test("a failed finish does not hold the timer write back", async () => {
   await diskFull();
   await tap(button("+15 s"));
   await storedRest(NOW + 75_000);
+});
+
+const goHome = () => act(async () => void dispatchEvent(new PopStateEvent("popstate")));
+
+// A count: the tests share one database, so earlier sessions remain in it.
+const liveSessions = async (db: IDBDatabase) =>
+  (await readAll(db)).filter(({ kind, deleted }) => kind === "session" && !deleted).length;
+
+/** Home with two logged sets and a running rest, both stored. */
+async function openHomeWithRest() {
+  const db = await openSession();
+  await check(2);
+  await storedRest(NOW + 60_000);
+  await goHome();
+  return { db, before: await liveSessions(db) };
+}
+
+function answerConfirm(answer: boolean) {
+  const confirm = vi.fn(() => answer);
+  vi.stubGlobal("confirm", confirm);
+  return confirm;
+}
+
+test("a confirmed discard deletes the session and its timer", async () => {
+  const { db, before } = await openHomeWithRest();
+  const confirm = answerConfirm(true);
+  await tap(button("Discard session"));
+  await vi.waitFor(() => expect(button("Start workout")).toBeDefined());
+  expect(confirm.mock.calls).toEqual([["Discard session? 2 logged sets will not count."]]);
+  expect(document.body.textContent).not.toContain("Session in progress");
+  expect(button("Discard session")).toBeUndefined();
+  expect(document.activeElement).toBe(document.querySelector("h1"));
+  expect(await liveSessions(db)).toBe(before - 1);
+  await vi.waitFor(() => expect(stored()).toBeNull());
+});
+
+test("a cancelled discard keeps the session and its timer", async () => {
+  const { db, before } = await openHomeWithRest();
+  answerConfirm(false);
+  await tap(button("Discard session"));
+  expect(button("Resume workout")).toBeDefined();
+  expect(await liveSessions(db)).toBe(before);
+  expect(stored().timer.kind).toBe("rest");
+});
+
+test("a failed discard shows the error, keeps the session and its timer, and can be retried", async () => {
+  const { db, before } = await openHomeWithRest();
+  answerConfirm(true);
+  failNextSave(db);
+  await tap(button("Discard session"));
+  await diskFull();
+  expect(button("Resume workout")).toBeDefined();
+  expect(await liveSessions(db)).toBe(before);
+  expect(stored().timer.kind).toBe("rest");
+  await tap(button("Discard session"));
+  await vi.waitFor(() => expect(button("Start workout")).toBeDefined());
+});
+
+test("the discard dialog counts one set, or says that none is logged", async () => {
+  await openSession();
+  const confirm = answerConfirm(false);
+  await goHome();
+  await tap(button("Discard session"));
+  await tap(button("Resume workout"));
+  // The rest from set 2 outlives both sets.
+  await check(2);
+  await check(2);
+  await check(1);
+  await goHome();
+  await tap(button("Discard session"));
+  expect(confirm.mock.calls).toEqual([
+    ["Discard session? 1 logged set will not count."],
+    ["Discard session? No sets logged."],
+  ]);
+});
+
+test("a resume during the delete takes the history entry back", async () => {
+  await openHomeWithRest();
+  answerConfirm(true);
+  const back = vi.spyOn(history, "back").mockImplementation(() => {});
+  await act(async () => {
+    button("Discard session").click();
+    button("Resume workout").click();
+  });
+  await vi.waitFor(() => expect(button("Start workout")).toBeDefined());
+  expect(back).toHaveBeenCalledOnce();
 });
