@@ -152,15 +152,17 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 ### 6.10 Progression (no AI)
 
-- R1 M `weight_reps`: all sets reach top of rep range → next target takes the next available load for that equipment (A6).
-- R2 M `reps`: +1 rep per set until cap; at cap suggest `harderVariant`.
-- R3 M `duration`: +5% per set, minimum 5 s, until cap.
+- R1 M `weight_reps`: all sets at one load and at the top of the rep range → next target takes the next available load for that equipment (A6), at the bottom of the range. Until then: same load, lowest logged reps + 1.
+- R2 M `reps`: lowest logged reps + 1, up to the top of the range; there, suggest `harderVariant`.
+- R3 M `duration`: lowest logged time + 5%, minimum 5 s, up to the top of the range; there, suggest `harderVariant`.
 - R4 M Targets derive from logged history.
 - R5 S User overrides a target in the session; the next target follows from what was logged.
 - R6 M At the heaviest available load: add reps past the range, up to +5, then suggest `harderVariant`.
-- R7 M Bottom of the range missed in two consecutive exposures → target drops 10%, rounded down to an available load.
-- R8 M No session for 14+ days → the first target of each exercise drops 10%.
-- R9 M A revision changes a range → keep the last load; target the bottom of the new range.
+- R7 M `weight_reps`: bottom of the range missed in two consecutive exposures → load drops 10%, rounded down to an available load, or to the lightest when none is that low; a load already at or under the lightest stays. Reps at the bottom.
+- R8 M No session for 14+ days → the first target of each exercise drops 10%: reps or seconds, never under the bottom of the range. `weight_reps` keeps its load unless the reps would go under the bottom or the range changed; then the load drops as in R7.
+- R9 M A revision or a new cycle changes a range → `weight_reps`: keep the last load; target the bottom of the new range. `reps` and `duration` follow the log, kept in the new range.
+- R10 M Sets at different loads: the heaviest load with a set at the bottom of the range or above counts, else the heaviest. A set at another load blocks a rise.
+- R11 M Logged load not in the list: a rise takes the next listed load above it, a drop the highest listed load at or under 90%. No load list: the load stays.
 
 ### 6.11 How-to
 
