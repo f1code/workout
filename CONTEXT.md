@@ -57,7 +57,7 @@ How far the user is through the cycle: trained minutes against the cycle's plann
 _Avoid_: Week, program week, day, session number
 
 **Pace**:
-Trained minutes of the last 28 days, in every cycle, per day since the first session, at least 7 and at most 28 days. A break of over 28 days restarts the count. It sets the projected end date.
+Trained minutes per calendar day of recent training, across cycles (rule: PRD O1). It sets the projected end date.
 _Avoid_: Minutes per week (that is the cycle's plan)
 
 **Swap**:
