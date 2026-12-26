@@ -396,7 +396,7 @@ Decided 2026-12-25; see `docs/adr/`. Hosting (image, Dokku app) ships with the M
 - Deploy: repo on GitHub. Actions on push to `main`: tests → build image → push to GHCR → `dokku git:from-image`. `app.json` startup check on `/health`. Secrets through `dokku config:set`.
 - Backup: host cron every 6 h, `ops/backup-db.sh`: `.backup` to Workout's own bucket under `workout/db/`, WAL checkpoint after. The bucket deletes objects after 30 days.
 - Skipped until needed: review apps per PR.
-- Auth: password + session cookie. Owner creates accounts by hand (§4).
+- Auth: passkey (WebAuthn) + session cookie. Owner creates accounts by hand (§4): a script prints a one-time enrollment link.
 - Tests: Vitest for `core/`, harness and server.
 - Storage: one `docs` table. Envelope `{id, kind, body, updatedAt, deleted}`, server adds `user_id`, `seq`; every query filters on `user_id`. Kinds: `profile`, `exercise` (holds favorite and ban), `cycle`, `prescription`, `session`, `feedback`.
 - Sync: push changed docs, pull `seq > cursor`; on app open, on `online`, after session finish. A running session stays local until finished; export omits it too.
