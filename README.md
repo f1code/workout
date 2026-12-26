@@ -22,6 +22,12 @@ node server/enroll.ts          # accounts: name, created, passkey, last use
 ssh dokku@workout.f1code.com run workout node server/enroll.ts <name>   # production
 ```
 
+Write a profile from the user's own words: equipment with weights, age, experience, limitations. Needs a signed-in Claude Code. When the text leaves out age, experience or weights, the command prints questions and writes no file: rerun with the answers added. Check the list and the printed assumptions, correct the file by hand; the command never overwrites it.
+
+```bash
+node server/profile.ts "<text>" [--out profile.json]
+```
+
 Generate a cycle: needs a signed-in Claude Code. The input is a JSON file with `profile` and optional `library`, or a cycle file. Model answers, rejected ones too, stay in `.cache/llm/`: delete it to get a new cycle for the same input. `--out` must differ from the input file.
 
 ```bash

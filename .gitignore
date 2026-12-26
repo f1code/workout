@@ -2,6 +2,7 @@ node_modules/
 dist/
 .cache/
 /cycle.json
+/profile.json
 .terraform/
 *.tfstate*
 *.tfplan

@@ -2,9 +2,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { GenerateInput } from "../core/generate.ts";
 import { proposalOf } from "../core/fixtures/proposal.ts";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
-import { cached, main, readResult, runClaude } from "./generate.ts";
+import { cached, main, readResult, runClaude, runCommand } from "./generate.ts";
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "workout-generate-")); });
@@ -111,6 +112,26 @@ test("writes no file when the checks fail, and names the findings", async () => 
     /after 3 attempts[^]*the answer held no structured output/,
   );
   expect(existsSync(out)).toBe(false);
+});
+
+test("runCommand prints the result, or the error with exit code 1", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const before = process.exitCode;
+  try {
+    await runCommand(async () => "Wrote it");
+    expect(log).toHaveBeenCalledWith("Wrote it");
+    expect(process.exitCode).toBe(before);
+
+    await runCommand(async () => { throw new Error("How old are you?"); });
+    expect(error).toHaveBeenLastCalledWith("How old are you?");
+    expect(process.exitCode).toBe(1);
+
+    await runCommand(async () => { GenerateInput.parse({ profile, goal: " ", minutesPerWeek: 135 }); return ""; });
+    expect(error).toHaveBeenLastCalledWith(expect.stringMatching(/→ at goal/));
+  } finally {
+    process.exitCode = before;
+  }
 });
 
 test("bad arguments make no call", async () => {

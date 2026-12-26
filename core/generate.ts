@@ -49,11 +49,11 @@ export const Proposal = z.strictObject({
 });
 export type Proposal = z.infer<typeof Proposal>;
 
-const UNSUPPORTED = ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength"] as const;
+const UNSUPPORTED = ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength", "maxItems"] as const;
 
-/** Omits what structured output rejects: parse the output with `Proposal` too. */
-export function proposalJsonSchema(): object {
-  const { $schema, ...schema } = z.toJSONSchema(Proposal, {
+/** Omits what structured output rejects: parse the output with `type` too. */
+export function outputJsonSchema(type: z.ZodType): object {
+  const { $schema, ...schema } = z.toJSONSchema(type, {
     target: "draft-7",
     override: ({ jsonSchema }) => {
       for (const keyword of UNSUPPORTED) delete jsonSchema[keyword];
@@ -61,6 +61,8 @@ export function proposalJsonSchema(): object {
   });
   return schema;
 }
+
+export const proposalJsonSchema = () => outputJsonSchema(Proposal);
 
 export function buildPrompt({ profile, library, goal, minutesPerWeek }: GenerateInput): string {
   const usable = library
@@ -168,13 +170,13 @@ function checkCounts({ cycle: { prescriptions } }: CycleFile): Finding[] {
   return findings;
 }
 
-const schemaFindings = ({ issues }: z.ZodError) =>
+export const schemaFindings = ({ issues }: z.ZodError) =>
   issues.map(({ path, message }) => `${z.core.toDotPath(path)}: ${message}`);
 
-export type Generated = { file: CycleFile } | { findings: string[] };
+export type Findings = { findings: string[] };
+export type Generated = { file: CycleFile } | Findings;
 
 function check(input: GenerateInput, output: unknown): Generated {
-  if (output === undefined) return { findings: ["the answer held no structured output"] };
   const proposal = Proposal.safeParse(output);
   if (!proposal.success) return { findings: schemaFindings(proposal.error) };
   const file = CycleFile.safeParse(toCycleFile(input, proposal.data));
@@ -190,21 +192,29 @@ export type Ask = (prompt: string, schema: object) => Promise<unknown>;
 /** Throws a `ZodError` on bad input, before any model call. */
 export async function generate(rawInput: unknown, ask: Ask): Promise<Generated> {
   const input = GenerateInput.parse(rawInput);
-  const schema = proposalJsonSchema();
-  const prompt = buildPrompt(input);
+  return askUntilValid(buildPrompt(input), proposalJsonSchema(), ask, (output) => check(input, output));
+}
+
+/** Retries with the findings; returns the last ones when every attempt fails. */
+export async function askUntilValid<T extends object>(
+  prompt: string,
+  schema: object,
+  ask: Ask,
+  check: (output: unknown) => T | Findings,
+): Promise<T | Findings> {
   let note = "";
   for (let attempt = 0; ; attempt++) {
     const output = await ask(prompt + note, schema);
-    const result = check(input, output);
-    if ("file" in result || attempt === RETRIES) return result;
+    const result = output === undefined ? { findings: ["the answer held no structured output"] } : check(output);
+    if (!("findings" in result) || attempt === RETRIES) return result;
     note = `\n\n${retryNote(result.findings, output)}`;
   }
 }
 
 function retryNote(findings: string[], output: unknown): string {
-  const rejected = output === undefined ? "" : `\n\nThe rejected proposal:\n${JSON.stringify(output)}`;
-  return `# Your last proposal failed these checks
+  const rejected = output === undefined ? "" : `\n\nThe rejected answer:\n${JSON.stringify(output)}`;
+  return `# Your last answer failed these checks
 ${findings.map((f) => `- ${f}`).join("\n")}
 
-Fix every one, keep the rest, and answer with the whole proposal.${rejected}`;
+Fix every one, keep the rest, and answer in full.${rejected}`;
 }

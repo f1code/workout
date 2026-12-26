@@ -126,6 +126,7 @@ describe("rejects", () => {
     ["phases out of order", { "cycle.phases.0.name": "peak" }, "cycle.phases.0.name", /expected "base"/],
     ["descending loads", { "profile.equipment.0.loads": [6, 4] }, "profile.equipment.0.loads", /ascend/],
     ["equal loads", { "profile.equipment.0.loads": [4, 4] }, "profile.equipment.0.loads", /ascend/],
+    ["duplicate equipment name", { "profile.equipment.1.name": "dumbbells" }, "profile.equipment.1.name", /duplicate equipment name "dumbbells"/],
     ["non-http video URL", { "library.0.videoUrl": "javascript:alert(1)" }, "library.0.videoUrl", /URL/],
     ["id not kebab-case", { "library.0.id": "Goblet Squat" }, "library.0.id", /kebab-case/],
     ["ban date with time", { "library.1.ban.date": "2026-12-25T10:00:00Z" }, "library.1.ban.date", /ISO date/],

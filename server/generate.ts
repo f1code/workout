@@ -26,7 +26,7 @@ const claudeArgs = (schema: object) => [
 ];
 
 export function runClaude(args: string[], prompt: string): unknown {
-  console.error("Asking the model; this takes minutes.");
+  console.error("Asking the model; this can take minutes.");
   const cwd = mkdtempSync(join(tmpdir(), "workout-llm-"));
   try {
     const { error, stdout, stderr } = spawnSync("claude", args, {
@@ -73,6 +73,15 @@ export function cached(dir: string, call: typeof runClaude): Ask {
   };
 }
 
+export const noValid = (what: string, findings: string[]) =>
+  new Error(
+    [
+      `No valid ${what} after ${RETRIES + 1} attempts. The last one failed on:`,
+      ...findings,
+      `To try again, delete ${CACHE}.`,
+    ].join("\n"),
+  );
+
 /** Returns the line to print. */
 export async function main(argv: string[], ask: Ask): Promise<string> {
   const { values, positionals } = parseArgs({
@@ -87,24 +96,18 @@ export async function main(argv: string[], ask: Ask): Promise<string> {
   if (resolve(values.out) === resolve(inputPath)) throw new Error(`--out would overwrite the input ${inputPath}`);
   const input = { ...JSON.parse(readFileSync(inputPath, "utf8")), goal, minutesPerWeek: Number(values.minutes) };
   const result = await generate(input, ask);
-  if ("findings" in result) {
-    throw new Error(
-      [
-        `No valid cycle after ${RETRIES + 1} attempts. The last one failed on:`,
-        ...result.findings,
-        `To try again, delete ${CACHE}.`,
-      ].join("\n"),
-    );
-  }
+  if ("findings" in result) throw noValid("cycle", result.findings);
   writeFileSync(values.out, `${JSON.stringify(result.file, null, 2)}\n`);
   return `Wrote ${values.out}: ${result.file.cycle.prescriptions.length} exercises.`;
 }
 
-if (import.meta.main) {
+export async function runCommand(command: typeof main): Promise<void> {
   try {
-    console.log(await main(process.argv.slice(2), cached(CACHE, runClaude)));
+    console.log(await command(process.argv.slice(2), cached(CACHE, runClaude)));
   } catch (error) {
     console.error(error instanceof z.ZodError ? z.prettifyError(error) : (error as Error).message);
     process.exitCode = 1;
   }
 }
+
+if (import.meta.main) await runCommand(main);
