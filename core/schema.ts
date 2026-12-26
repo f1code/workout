@@ -146,7 +146,7 @@ export const Cycle = z
       Phase.extend({ name: z.literal(PHASES[1]) }),
       Phase.extend({ name: z.literal(PHASES[2]) }),
     ]),
-    prescriptions: z.array(Prescription),
+    prescriptions: z.array(Prescription).superRefine(unique("exerciseId", "prescription for")),
   })
   .superRefine((cycle, ctx) => {
     const total = cycle.minutesPerWeek * 12;
@@ -157,17 +157,6 @@ export const Cycle = z
         message: `must be minutesPerWeek × 12 = ${total}`,
       });
     }
-    const seen = new Set<string>();
-    cycle.prescriptions.forEach(({ exerciseId }, i) => {
-      if (seen.has(exerciseId)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["prescriptions", i, "exerciseId"],
-          message: `second prescription for "${exerciseId}"`,
-        });
-      }
-      seen.add(exerciseId);
-    });
   });
 export type Cycle = z.infer<typeof Cycle>;
 
