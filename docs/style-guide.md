@@ -153,9 +153,9 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 
 **Exercise name.** Underlined = opens the how-to sheet: the setup row (name and dose are one button) and the open card's title, min height `--target`. A removed row keeps underline and line-through. A collapsed session row has no underline: its tap expands the row.
 
-**First cue.** Open card only, under the dose, `--text-m` `--ink`. No cue, no line.
+**Cues.** Open card only, under the dose: first three, separated by commas, `--text-m` `--ink`. No cue, no line.
 
-**First time badge.** Session screen, on the card and collapsed rows, until a finished session has logged the exercise. "First time" at `--text-s` 600 `--ink`, no border, no fill.
+**First time badge.** Session screen, collapsed rows only, until a finished session has logged the exercise. "First time" at `--text-s` 600 `--ink`, no border, no fill.
 
 **How-to sheet.** Native `<dialog>` at the bottom edge, max 30 rem wide, max 85dvh high, `--surface`, top corners `--radius-surface`, backdrop black at 50%.
 - Exercise name, then Setup, Steps, Cues, Mistakes; headings `--text-m` 600. An empty section is left out.
