@@ -146,7 +146,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 - L11 M Session clock and remaining estimate visible.
 - L12 M Screen stays on, until 15 min pass without a logged change or a timer.
 - L13 M Session survives app close and resumes on the device that started it. Idle for 12 hours, it closes as of the last change and keeps the logged sets. Without logged sets it stays open; Start overwrites it.
-- L14 M Finish at any point; unfinished exercises count as skipped.
+- L14 M Finish at any point; unfinished exercises count as skipped. Hold Finish 0.8 s to discard the session: a dialog asks first, then the logged sets do not count.
 - L15 M First time on a weighted exercise: weight blank, user enters it.
 
 ### 6.10 Progression (no AI)

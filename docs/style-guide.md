@@ -125,7 +125,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 ## Components
 
 **Button.** Min height `--target`, `--stroke` border, `--radius-control`, weight 600.
-- Primary: `--accent` fill, `--on-accent` text, `--accent-edge` border, height `--target-primary`, full width, `--text-l` at 800. One per screen, at the bottom. Session setup keeps it in a sticky bar, Back on its left. Finish follows the last exercise in a session, not sticky, Back on its left: the timer bar takes the bottom edge.
+- Primary: `--accent` fill, `--on-accent` text, `--accent-edge` border, height `--target-primary`, full width, `--text-l` at 800. One per screen, at the bottom. Session setup keeps it in a sticky bar, Back on its left. Finish follows the last exercise in a session, not sticky, Back on its left: the timer bar takes the bottom edge. A 0.8 s hold on Finish asks "Discard session? 3 logged sets will not count."; OK deletes the session. No button for it: rare use.
 - Secondary: transparent, `--ink` border and text.
 - Link drawn as a button (Watch video): secondary, no underline.
 - Start set: secondary, full width of the card, below the set rows. Names the first open row ("Start set 2"). `duration` only; hidden while a countdown runs.
