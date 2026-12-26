@@ -1,0 +1,2 @@
+# npm ci: the rebase may change package-lock.json
+pre-merge = "fnm exec -- npm ci && fnm exec -- npm run check"
