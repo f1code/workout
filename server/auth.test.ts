@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { enrollmentLink, openDb } from "./auth.ts";
+import { enrollmentLink, openDb, transaction } from "./auth.ts";
 import { createApp } from "./main.ts";
 
 const ORIGIN = "https://workout.test";
@@ -297,4 +297,29 @@ test("a bad or oversized body is refused", async () => {
 
 test("/enroll serves the app", async () => {
   expect(await (await fetch(`${base}/enroll`)).text()).toBe("<h1>Workout</h1>");
+});
+
+test("a failed transaction leaves nothing behind and reports the first error", () => {
+  const own = openDb(":memory:");
+  const add = (name: string) => enrollmentLink(own, ORIGIN, name);
+  const users = () => own.prepare("SELECT name FROM users").all().map(({ name }) => name);
+
+  const failure = new Error("run failed");
+  expect(() =>
+    transaction(own, () => {
+      add("Ann");
+      throw failure;
+    }),
+  ).toThrow(failure);
+  expect(own.isTransaction).toBe(false);
+  expect(users()).toEqual([]);
+
+  // A full database: SQLite raises the limit to the current size, and rolls back by itself.
+  own.exec("PRAGMA max_page_count = 1");
+  expect(() => transaction(own, () => add("B".repeat(10_000)))).toThrow("database or disk is full");
+  expect(users()).toEqual([]);
+
+  own.exec("PRAGMA max_page_count = 1000");
+  transaction(own, () => add("Cleo"));
+  expect(users()).toEqual(["Cleo"]);
 });

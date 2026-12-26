@@ -62,7 +62,8 @@ export function transaction<T>(db: DatabaseSync, run: () => T): T {
     db.exec("COMMIT");
     return result;
   } catch (error) {
-    db.exec("ROLLBACK");
+    // SQLite may have rolled back by itself, e.g. on a full disk.
+    if (db.isTransaction) db.exec("ROLLBACK");
     throw error;
   }
 }
