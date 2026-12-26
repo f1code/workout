@@ -58,28 +58,18 @@ export function shiftRest(endsAt: number, seconds: number, now: number): Timer |
 const runningSet = ({ exercises }: Session, { exerciseId, index }: Work) =>
   exercises.find((e) => e.exerciseId === exerciseId)?.log[index];
 
-/** `session`: after the change. `checked`: the change logged a set of `exerciseId`. */
-export function timerAfterLog(
-  timer: Timer | undefined,
-  session: Session,
-  exerciseId: string,
-  checked: boolean,
-  at: number,
-): Timer | undefined {
-  if (timer?.kind === "work" && runningSet(session, timer) === null) return timer;
-  if (!checked) return timer?.kind === "rest" ? timer : undefined;
-  const { restSec } = session.exercises.find((e) => e.exerciseId === exerciseId)!;
-  return restSec && session.exercises.some(openCount) ? { kind: "rest", endsAt: at + restSec * 1000 } : undefined;
-}
-
 /** The unfinished session and its timer. */
 export type Run = { doc: SessionDoc; timer: Timer | undefined };
 
 export function logSets({ doc, timer }: Run, exerciseId: string, log: SessionExercise["log"], at: number): Run {
   const before = doc.body.exercises.find((e) => e.exerciseId === exerciseId)!;
-  const checked = loggedCount({ ...before, log }) > loggedCount(before);
   const body = withLog(doc.body, exerciseId, log);
-  return { doc: { ...doc, body, updatedAt: at }, timer: timerAfterLog(timer, body, exerciseId, checked, at) };
+  const withTimer = (next: Timer | undefined): Run => ({ doc: { ...doc, body, updatedAt: at }, timer: next });
+  if (timer?.kind === "work" && runningSet(body, timer) === null) return withTimer(timer);
+  const checked = loggedCount({ ...before, log }) > loggedCount(before);
+  if (!checked) return withTimer(timer?.kind === "rest" ? timer : undefined);
+  const rests = before.restSec && body.exercises.some(openCount);
+  return withTimer(rests ? { kind: "rest", endsAt: at + before.restSec * 1000 } : undefined);
 }
 
 export function applyStep(run: Run, { at, seconds, timer: next }: Step): Run {
