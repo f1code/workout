@@ -11,7 +11,7 @@ test("each picked exercise has a how-to button with its name and dose", () => {
   const parsed = parse(windsurfCamp);
   if ("problems" in parsed) throw new Error(JSON.stringify(parsed.problems));
   const docs = parsed.docs.map((doc) => ({ updatedAt: 1, deleted: false, unsent: true, ...doc }) as StoredDoc);
-  const html = renderToStaticMarkup(createElement(Setup, { docs, cycle: liveCycle(docs)!, async onStart() {} }));
+  const html = renderToStaticMarkup(createElement(Setup, { docs, cycle: liveCycle(docs)!, saveError: undefined, async onStart() {} }));
 
   const removable = [...html.matchAll(/aria-label="Remove (.*?)"/g)].map((m) => m[1]);
   const buttons = [...html.matchAll(/<button[^>]*aria-haspopup="dialog"[^>]*><span[^>]*>(.*?)<\/span><span[^>]*>(.*?)<\/span>/g)];

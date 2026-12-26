@@ -33,6 +33,11 @@ test("put stamps updatedAt and marks the doc unsent", async () => {
   ]);
 });
 
+test("put keeps a given updatedAt", async () => {
+  await put(db, change, 5);
+  expect(await readAll(db)).toEqual([{ ...change, updatedAt: 5, deleted: false, unsent: true }]);
+});
+
 test("remove keeps the doc, stamped and unsent", async () => {
   await put(db, change);
   clock = 2000;

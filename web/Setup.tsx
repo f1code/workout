@@ -9,16 +9,22 @@ import {
   lastMinutes,
   parseMinutes,
   pickInput,
+  type SessionChange,
   sessionChange,
   without,
 } from "./session.ts";
-import type { Change, StoredDoc } from "./store.ts";
+import type { StoredDoc } from "./store.ts";
 
 const CHIPS = ["15", "30", "45", "60"];
 
-type SetupProps = { docs: StoredDoc[]; cycle: CycleDoc; onStart: (session: Change) => Promise<void> };
+type SetupProps = {
+  docs: StoredDoc[];
+  cycle: CycleDoc;
+  saveError: string | undefined;
+  onStart: (session: SessionChange) => Promise<void>;
+};
 
-export function Setup({ docs, cycle, onStart }: SetupProps) {
+export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
   // Fixed while the screen is open: the same minutes give the same session.
   const [base] = useState(() =>
     pickInput(docs, cycle, Date.now(), crypto.getRandomValues(new Uint32Array(1))[0]!),
@@ -28,7 +34,6 @@ export function Setup({ docs, cycle, onStart }: SetupProps) {
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [howTo, setHowTo] = useState<Exercise>();
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string>();
 
   const minutes = parseMinutes(text);
   const input = minutes === undefined ? undefined : { ...base, minutes };
@@ -45,13 +50,8 @@ export function Setup({ docs, cycle, onStart }: SetupProps) {
   async function start() {
     if (!input || !picked) return;
     setSaving(true);
-    setError(undefined);
-    try {
-      await onStart(sessionChange({ docs, cycleId: cycle.id, input, picked, removed, startedAt: Date.now() }));
-    } catch (error) {
-      setError((error as Error).message);
-      setSaving(false);
-    }
+    await onStart(sessionChange({ docs, cycleId: cycle.id, input, picked, removed, startedAt: Date.now() }));
+    setSaving(false);
   }
 
   return (
@@ -120,7 +120,7 @@ export function Setup({ docs, cycle, onStart }: SetupProps) {
         </ExerciseGroups>
       )}
       <div className="actions actions-sticky">
-        {error && <SaveError error={error} />}
+        {saveError && <SaveError error={saveError} />}
         <div className="start-row">
           <BackButton />
           <button

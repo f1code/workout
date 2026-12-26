@@ -4,7 +4,7 @@
 
 Ink on chalk-grey, one high-visibility yellow.
 
-- Yellow means "act now or earned": primary button, checked set, filled cycle position, running rest timer. Nothing else is yellow.
+- Yellow means "act now or earned": primary button, checked set, filled cycle position, timer bar while a rest or countdown runs. Nothing else is yellow.
 - Yellow is a fill under ink text, never a text colour. One yellow serves both themes; ink on it reads 12.4:1 in sun or in a dim garage.
 - Numbers carry the screen: cycle position, timer and set inputs use heavy tabular figures, large enough to read at arm's length.
 - Controls have 2 px borders and 48 px targets. One card per screen at most: the current exercise.
@@ -128,6 +128,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Primary: `--accent` fill, `--on-accent` text, `--accent-edge` border, height `--target-primary`, full width, `--text-l` at 800. One per screen, at the bottom. Session setup keeps it in a sticky bar, Back on its left. Finish follows the last exercise in a session, not sticky, Back on its left: the timer bar takes the bottom edge.
 - Secondary: transparent, `--ink` border and text.
 - Link drawn as a button (Watch video): secondary, no underline.
+- Start set: secondary, full width of the card, below the set rows. Names the first open row ("Start set 2"). `duration` only; hidden while a countdown runs.
 - Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Add a set, Remove set.
 - Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
 - Pressed: `scale(0.97)` over `--fast`.
@@ -163,10 +164,16 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Slides in over `--slow`, closes at once.
 - May cover the timer bar.
 
-**Timer bar.** `position: fixed; bottom: 0`, full width, bottom padding `max(var(--space-3), env(safe-area-inset-bottom))`. Reserve its height at the end of the list.
-- Between rests: `--surface`, `--stroke` `--line` top border, one line: session clock left, remaining estimate right, `--text-s` 600.
+**Resume banner.** Home, above "Resume workout", while a session is unfinished and has a logged set or a running timer. "Session in progress" at 600, below it "5 of 14 sets logged, started 18:05" in `--muted` `--text-s`. No card, no fill.
+
+**Timer bar.** `position: sticky; bottom: 0`, full column width, bottom padding `--space-3`. The browser reserves its height. The bar takes the free space of a short session, so Finish keeps its place when the bar grows. `scroll-padding-bottom` has one rule per bar state: measure again when the bar changes.
+- Between rests: `--surface`, `--stroke` `--line` top border, one line: session clock left ("24:10", "1:04:10"), "About 16 min left" right, `--text-s` 600. Without open sets: "All sets logged".
 - Resting: whole bar turns `--accent` with `--on-accent` text. Adds "Rest" and the countdown at `--text-num` on the left; −15 s, +15 s and Skip (secondary buttons, `--on-accent` border) on the right.
-- Countdown uses `role="timer"`.
+- Countdown: same yellow bar. Label "Get ready", "Set 2", "Set 2, first side" or "Set 2, second side", time at `--text-num`, Stop on the right.
+- At 320 px the rest buttons wrap below the time.
+- The time uses `role="timer"`.
+
+**Save-error bar.** On top of the timer bar in the same sticky block: `--bg`, 1 px `--line` top border, message with `role="alert"`, Reload (secondary, full width). It stays off the yellow: its `--ink` text is unreadable there in the dark theme. In session setup it sits above Back and Start.
 
 ## Icon
 

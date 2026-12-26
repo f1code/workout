@@ -1,0 +1,179 @@
+import { z } from "zod";
+import type { Session } from "../core/schema.ts";
+import { hasLoggedSets, loggedCount, openCount, type SessionDoc, type SessionExercise, withLog } from "./session.ts";
+
+const IDLE_MS = 12 * 3600 * 1000;
+const LEAD_IN_MS = 5_000;
+/** Later than this, the app was suspended and a beep would mislead. */
+const LATE_MS = 2_000;
+
+/** Times are epoch ms. `side`: null unless the exercise is per side. */
+const Timer = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("rest"), endsAt: z.int() }),
+  z.strictObject({
+    kind: z.literal("work"),
+    exerciseId: z.string(),
+    index: z.int().nonnegative(),
+    seconds: z.int().positive(),
+    side: z.literal([1, 2]).nullable(),
+    /** The lead-in runs before it. */
+    startsAt: z.int(),
+  }),
+]);
+export type Timer = z.infer<typeof Timer>;
+export type Work = Extract<Timer, { kind: "work" }>;
+
+/** `seconds`: log the running set with them. Else `timer` comes next. */
+export type Step = { at: number; seconds?: number; timer?: Timer };
+
+export const startWork = (set: Pick<Work, "exerciseId" | "index" | "seconds">, perSide: boolean, now: number): Work => ({
+  kind: "work",
+  ...set,
+  side: perSide ? 1 : null,
+  startsAt: now + LEAD_IN_MS,
+});
+
+function endRun(work: Work, seconds: number, at: number): Step {
+  if (work.side === 1) return { at, timer: { ...work, seconds, side: 2, startsAt: at + LEAD_IN_MS } };
+  return { at, seconds };
+}
+
+/** Undefined until the timer reaches zero. */
+export function stepAt(timer: Timer, now: number): Step | undefined {
+  const at = timer.kind === "rest" ? timer.endsAt : timer.startsAt + timer.seconds * 1000;
+  if (now < at) return;
+  return timer.kind === "rest" ? { at } : endRun(timer, timer.seconds, at);
+}
+
+export function stopWork(work: Work, now: number): Step {
+  const elapsed = Math.floor((now - work.startsAt) / 1000);
+  return stepAt(work, now) ?? (elapsed < 1 ? { at: now } : endRun(work, elapsed, now));
+}
+
+export function shiftRest(endsAt: number, seconds: number, now: number): Timer | undefined {
+  const shifted = endsAt + seconds * 1000;
+  return shifted > now ? { kind: "rest", endsAt: shifted } : undefined;
+}
+
+const runningSet = ({ exercises }: Session, { exerciseId, index }: Work) =>
+  exercises.find((e) => e.exerciseId === exerciseId)?.log[index];
+
+/** `session`: after the change. `checked`: the change logged a set of `exerciseId`. */
+export function timerAfterLog(
+  timer: Timer | undefined,
+  session: Session,
+  exerciseId: string,
+  checked: boolean,
+  at: number,
+): Timer | undefined {
+  if (timer?.kind === "work" && runningSet(session, timer) === null) return timer;
+  if (!checked) return timer?.kind === "rest" ? timer : undefined;
+  const { restSec } = session.exercises.find((e) => e.exerciseId === exerciseId)!;
+  return restSec && session.exercises.some(openCount) ? { kind: "rest", endsAt: at + restSec * 1000 } : undefined;
+}
+
+/** The unfinished session and its timer. */
+export type Run = { doc: SessionDoc; timer: Timer | undefined };
+
+export function logSets({ doc, timer }: Run, exerciseId: string, log: SessionExercise["log"], at: number): Run {
+  const before = doc.body.exercises.find((e) => e.exerciseId === exerciseId)!;
+  const checked = loggedCount({ ...before, log }) > loggedCount(before);
+  const body = withLog(doc.body, exerciseId, log);
+  return { doc: { ...doc, body, updatedAt: at }, timer: timerAfterLog(timer, body, exerciseId, checked, at) };
+}
+
+export function applyStep(run: Run, { at, seconds, timer: next }: Step): Run {
+  const { doc, timer } = run;
+  if (timer?.kind !== "work" || !seconds) return { doc, timer: next };
+  const { log } = doc.body.exercises.find((e) => e.exerciseId === timer.exerciseId)!;
+  return logSets(run, timer.exerciseId, log.with(timer.index, { weightKg: null, value: seconds }), at);
+}
+
+/**
+ * Finish time of a session idle for 12 hours. Waits for the timer: an ended countdown logs its set first.
+ * Without logged sets it stays open: Start overwrites it.
+ */
+export const closesAt = ({ doc: { body, updatedAt }, timer }: Run, now: number) =>
+  !timer && hasLoggedSets(body) && now - updatedAt >= IDLE_MS ? updatedAt : undefined;
+
+/** What the bar counts down to. */
+export const countsTo = (timer: Timer, now: number) =>
+  timer.kind === "rest"
+    ? timer.endsAt
+    : now < timer.startsAt
+      ? timer.startsAt
+      : timer.startsAt + timer.seconds * 1000;
+
+export function timerLabel(timer: Timer, now: number): string {
+  if (timer.kind === "rest") return "Rest";
+  if (now < timer.startsAt) return "Get ready";
+  return `Set ${timer.index + 1}${timer.side ? `, ${timer.side === 1 ? "first" : "second"} side` : ""}`;
+}
+
+/** "0:05", "24:10", "1:04:10". */
+export function clockText(seconds: number): string {
+  const whole = Math.max(0, seconds);
+  const [h, m, s] = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, Math.floor(whole % 60)];
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+/** `lastTick`: the previous `now`. */
+export function beepsAt(timer: Timer, lastTick: number, now: number): 0 | 1 | 2 {
+  const zero = stepAt(timer, now);
+  if (zero) return now - zero.at <= LATE_MS ? 2 : 0;
+  if (timer.kind === "rest" || lastTick >= timer.startsAt || now < timer.startsAt) return 0;
+  return now - timer.startsAt <= LATE_MS ? 1 : 0;
+}
+
+const KEY = "timer";
+
+export function loadTimer(session: Session | undefined): Timer | undefined {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY)!);
+    if (!session || saved.startedAt !== session.startedAt) return;
+    const timer = Timer.parse(saved.timer);
+    // The app can die between the save of the set and the save of the timer.
+    return timer.kind === "work" && runningSet(session, timer) !== null ? undefined : timer;
+  } catch {
+    return;
+  }
+}
+
+export function saveTimer({ startedAt }: Session, timer: Timer | undefined) {
+  try {
+    if (timer) localStorage.setItem(KEY, JSON.stringify({ startedAt, timer }));
+    else localStorage.removeItem(KEY);
+  } catch {
+    // Storage blocked or full: the timer still runs until the app closes.
+  }
+}
+
+let audio: AudioContext | undefined;
+
+export function resumeSound() {
+  audio?.resume().catch(() => {});
+}
+
+/** Browsers start sound only from a tap. */
+export function unlockSound() {
+  try {
+    audio ??= new AudioContext();
+    resumeSound();
+  } catch {
+    // No Web Audio: the timer runs without sound.
+  }
+}
+
+export function signal(beeps: 1 | 2) {
+  if (beeps === 2) navigator.vibrate?.([200, 150, 200]);
+  // A suspended context would play the beeps on resume, too late.
+  if (audio?.state !== "running") return;
+  for (let i = 0; i < beeps; i++) {
+    const beep = audio.createOscillator();
+    beep.frequency.value = 880;
+    beep.connect(audio.destination);
+    beep.start(audio.currentTime + i * 0.35);
+    beep.stop(audio.currentTime + i * 0.35 + 0.2);
+  }
+}
