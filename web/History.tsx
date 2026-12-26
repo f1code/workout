@@ -88,9 +88,7 @@ export function History({ docs, place, onPlace }: HistoryProps) {
               </>
             ) : (
               <>
-                <h2 tabIndex={-1}>
-                  {dateFormat.format(session.body.startedAt)}
-                </h2>
+                <h2 tabIndex={-1}>{dateFormat.format(session.body.startedAt)}</h2>
                 <SessionDetail
                   exercises={session.body.exercises}
                   exerciseOf={exerciseOf}
