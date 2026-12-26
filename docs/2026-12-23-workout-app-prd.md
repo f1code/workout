@@ -403,7 +403,11 @@ Decided 2026-12-25; see `docs/adr/`. Hosting (image, Dokku app) ships with the M
 - The signed-in user's id sits in `localStorage`: with it the app opens without the server.
 - Tests: Vitest for `core/`, harness and server.
 - Storage: one `docs` table. Envelope `{id, kind, body, updatedAt, deleted}`, server adds `user_id`, `seq`; every query filters on `user_id`. Kinds: `profile`, `exercise` (holds favorite and ban), `cycle`, `prescription`, `session`, `feedback`.
+- `seq` orders one user's writes: the server's time in ms, or the user's highest `seq` + 1 when that is higher. The server checks the envelope only: it stores any kind and any JSON object as `body`. Deleted docs keep their body and stay for good.
 - Sync: push changed docs, pull `seq > cursor`; on app open, on `online`, after session finish. A running session stays local until finished; export omits it too.
+- Push: `POST /api/docs` with `{docs}`, at most 1 MB, answers 204. It stores all docs or, when one is malformed (400), none. A doc replaces the stored one only when its `updatedAt` is later (S3); others are skipped without error.
+- Pull: `GET /api/docs?cursor=N` answers `{docs, cursor}`: docs with `seq > N`, deleted ones and the device's own included, and the user's highest `seq`. No paging.
+- Push and pull need the header `X-User`: the user id in `localStorage`. The server answers 401 when it differs from the sign-in session's user, as after someone else enrolls in the same browser. Neither renews the sign-in session.
 - Session doc keeps pick input `{state, now, seed, pickerVersion}` and its trained minutes; `state` is `{cycleId, cyclePosition, minutes}`: references, no snapshot; each logged exercise keeps its `restSec`, so trained minutes stay computable after a revision drops the prescription. `trainedMinutes` is null until `finishedAt` is set, then frozen. Each exercise has `log`: one `{value, weightKg}` per set row, null = not logged; `value` is reps or seconds, `weightKg` is null without weight. Feedback doc keeps a full replay snapshot.
 - The running timer sits in `localStorage`, tagged with the session's `startedAt`; it never syncs.
 - Three LLM operations share one schema: generate (with optional question round), revise, request exercise. Server builds the prompt, calls the model, lints, retries (P6) and enforces allowlist and limits (P9, E10).

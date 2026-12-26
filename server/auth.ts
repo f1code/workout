@@ -54,6 +54,19 @@ export function openDb(file: string): DatabaseSync {
   return db;
 }
 
+/** `run` is synchronous: an await inside would let other requests write into this transaction. */
+export function transaction<T>(db: DatabaseSync, run: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = run();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 const sha256 = (token: string) => hash("sha256", token, "buffer");
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
@@ -166,29 +179,21 @@ export function createAuth(db: DatabaseSync, origin: string) {
         if (!verified?.registrationInfo) return { status: 400 };
         const { id, publicKey, counter } = verified.registrationInfo.credential;
 
-        db.exec("BEGIN IMMEDIATE");
-        try {
+        return transaction(db, () => {
           // Again: another request may have used the link during the verification.
           const user = enrollee(token);
-          let reply = GONE;
-          if (user) {
-            db.prepare("DELETE FROM enrollments WHERE user_id = ?").run(user.id);
-            db.prepare("DELETE FROM passkeys WHERE user_id = ?").run(user.id);
-            db.prepare("DELETE FROM sessions WHERE user_id = ?").run(user.id);
-            db.prepare("INSERT INTO passkeys (id, user_id, public_key, counter) VALUES (?, ?, ?, ?)").run(
-              id,
-              user.id,
-              publicKey,
-              counter,
-            );
-            reply = session(user.id);
-          }
-          db.exec("COMMIT");
-          return reply;
-        } catch (error) {
-          db.exec("ROLLBACK");
-          throw error;
-        }
+          if (!user) return GONE;
+          db.prepare("DELETE FROM enrollments WHERE user_id = ?").run(user.id);
+          db.prepare("DELETE FROM passkeys WHERE user_id = ?").run(user.id);
+          db.prepare("DELETE FROM sessions WHERE user_id = ?").run(user.id);
+          db.prepare("INSERT INTO passkeys (id, user_id, public_key, counter) VALUES (?, ?, ?, ?)").run(
+            id,
+            user.id,
+            publicKey,
+            counter,
+          );
+          return session(user.id);
+        });
       },
 
       "POST /api/sign-in/options": async () =>
