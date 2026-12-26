@@ -32,12 +32,10 @@ test("claude runs without tools, settings, MCP servers or memory, and with the s
   const args = call.mock.calls[0]![0];
   const valueOf = (flag: string) => args[args.indexOf(flag) + 1];
   for (const flag of ["-p", "--strict-mcp-config", "--no-session-persistence", "--system-prompt"]) expect(args).toContain(flag);
-  for (const flag of ["--tools", "--setting-sources"]) {
-    expect(args).toContain(flag);
-    expect(valueOf(flag)).toBe("");
-  }
+  for (const flag of ["--tools", "--setting-sources"]) expect(valueOf(flag)).toBe("");
   expect(valueOf("--settings")).toBe('{"autoMemoryEnabled":false}');
   expect(valueOf("--model")).toBe("claude-opus-5-6");
+  expect(valueOf("--effort")).toBe("medium");
   expect(valueOf("--output-format")).toBe("json");
   expect(valueOf("--json-schema")).toBe('{"type":"object"}');
 });
