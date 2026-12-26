@@ -143,8 +143,11 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
     try {
       // At once: sign out checks after the sync whether its screen is still open.
       const refresh = (stored: StoredDoc[]) => flushSync(() => setDocs((docs) => refreshed(docs, stored)));
-      setSyncProblem(await sync(db, refresh));
-      setSyncError(undefined);
+      const problem = await sync(db, refresh);
+      flushSync(() => {
+        setSyncProblem(problem);
+        setSyncError(undefined);
+      });
     } catch (error) {
       setSyncError(error as Error);
     }
@@ -250,9 +253,8 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
       void syncNow();
     };
     return (
-      <NoCycle db={db} onImported={onImported}>
+      <NoCycle db={db} onImported={onImported} signOutButton={signOutButton}>
         <SyncNotice problem={syncProblem} error={syncError} />
-        {signOutButton}
       </NoCycle>
     );
   }
@@ -321,7 +323,10 @@ function SyncNotice({ problem, error }: SyncState) {
 }
 
 function FirstPull({ problem, error, onRetry, children }: SyncState & { onRetry: () => void; children: ReactNode }) {
-  const failure = problem ? SYNC_PROBLEMS[problem] : error && explain(error, "get your data");
+  // `explain` reads every TypeError as a lost connection.
+  const failure = problem
+    ? SYNC_PROBLEMS[problem]
+    : error && explain(passes(error) ? error : new Error(error.message), "get your data");
   return (
     <main>
       <h1 tabIndex={-1}>Getting your data</h1>
@@ -420,9 +425,14 @@ function formatMinutes(minutes: number): string {
 }
 
 type Failure = { title: string; problems: Problem[]; reload?: boolean };
-type NoCycleProps = { db: IDBDatabase; onImported: (docs: StoredDoc[]) => void; children: ReactNode };
+type NoCycleProps = {
+  db: IDBDatabase;
+  onImported: (docs: StoredDoc[]) => void;
+  signOutButton: ReactNode;
+  children: ReactNode;
+};
 
-function NoCycle({ db, onImported, children }: NoCycleProps) {
+function NoCycle({ db, onImported, signOutButton, children }: NoCycleProps) {
   const [failure, setFailure] = useState<Failure>();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -456,6 +466,7 @@ function NoCycle({ db, onImported, children }: NoCycleProps) {
       {!failure && <p>Import a cycle file or a backup, or load the example cycle.</p>}
       {failure && <Errors {...failure} />}
       <div className="actions">
+        {children}
         <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={pickFile} />
         <button className="btn btn-primary" onClick={() => fileInput.current!.click()}>
           Import a file
@@ -463,7 +474,7 @@ function NoCycle({ db, onImported, children }: NoCycleProps) {
         <button className="btn" onClick={() => load("the example cycle", () => parse(windsurfCamp))}>
           Load the example cycle
         </button>
-        {children}
+        {signOutButton}
       </div>
     </main>
   );

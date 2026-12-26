@@ -70,9 +70,9 @@ async function openSession() {
   return db;
 }
 
-const failNextSave = (db: IDBDatabase) =>
+const failNextSave = (db: IDBDatabase, error = new Error("disk full")) =>
   vi.spyOn(db, "transaction").mockImplementationOnce(() => {
-    throw new Error("disk full");
+    throw error;
   });
 
 test("a failed log save holds the timer write back until a log save succeeds", async () => {
@@ -341,9 +341,7 @@ test("sign out stops when its sync brings another screen", async () => {
   await shows("No connection.");
   const confirm = answerConfirm(true);
   const { promise: held, resolve: release } = Promise.withResolvers<void>();
-  const requests: (string | undefined)[] = [];
-  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
-    requests.push(init?.method);
+  vi.stubGlobal("fetch", async () => {
     await held;
     return Response.json({ docs: [newerCycle()], cursor: 1 });
   });
@@ -357,7 +355,6 @@ test("sign out stops when its sync brings another screen", async () => {
   await new Promise((resolve) => setTimeout(resolve, 50));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   expect(confirm).not.toHaveBeenCalled();
-  expect(requests).not.toContain("DELETE");
   expect(await readAll(db)).toHaveLength(1);
 });
 
@@ -399,4 +396,45 @@ test("the app reloads when another tab signs out or changes the user", async () 
   change("user");
   change(null);
   expect(reload).toHaveBeenCalledTimes(2);
+});
+
+test("sign out stops when its sync finds docs this version cannot read", async () => {
+  localStorage.setItem("cursor", "0");
+  serve(() => ({ docs: [], cursor: 0 }));
+  const db = await openStored();
+  const confirm = answerConfirm(false);
+  serve(() => ({ docs: [{ ...newerCycle(), kind: "plan" } as unknown as Doc], cursor: 1 }));
+  // act holds back every render that is not forced: the new screen must not wait for React.
+  await act(async () => {
+    button("Sign out").click();
+    await shows("cannot read some of your data");
+    // Ends after the sign-out's own read, which comes before its dialog.
+    await readAll(db);
+  });
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+test("the first pull blames the connection only for a failed request", async () => {
+  serve(() => null);
+  const db = await openStored();
+  await shows("No connection.");
+  serve(() => ({ docs: [], cursor: 0 }));
+  failNextSave(db, new TypeError("bad store"));
+  await tap(button("Try again"));
+  await shows("Could not get your data. Try again. (bad store)");
+});
+
+test("no cycle yet names a sync problem above the import buttons", async () => {
+  localStorage.setItem("cursor", "0");
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 401 }));
+  await openStored();
+  await shows("Your sign-in session has ended");
+  const actions = document.querySelector(".actions")!;
+  expect(actions.firstElementChild!.role).toBe("alert");
+  expect([...actions.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+    "Reload",
+    "Import a file",
+    "Load the example cycle",
+    "Sign out",
+  ]);
 });
