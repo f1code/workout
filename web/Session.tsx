@@ -1,4 +1,4 @@
-import { type FocusEvent, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import { type FocusEvent, type Ref, useEffect, useRef, useState } from "react";
 import type { Exercise, LoggedSet, Session } from "../core/schema.ts";
 import { HowToButton, HowToSheet } from "./HowTo.tsx";
 import { BackButton, ExerciseGroups, SaveError } from "./Setup.tsx";
@@ -95,7 +95,6 @@ export function SessionScreen(props: SessionProps) {
             const id = row.exerciseId;
             const exercise = docs.find((doc) => doc.kind === "exercise" && doc.body.id === id)!.body as Exercise;
             const previous = previousLog(docs, id);
-            const badge = !previous.length && <span className="small badge">First time</span>;
             if (id !== current) {
               const logged = loggedCount(row);
               return (
@@ -108,7 +107,7 @@ export function SessionScreen(props: SessionProps) {
                         {logged} of {row.log.length} {row.log.length === 1 ? "set" : "sets"} logged
                       </span>
                     )}
-                    {badge}
+                    {!previous.length && <span className="small badge">First time</span>}
                   </button>
                 </li>
               );
@@ -120,7 +119,6 @@ export function SessionScreen(props: SessionProps) {
                 row={row}
                 exercise={exercise}
                 previous={previous}
-                badge={badge}
                 onHowTo={() => setHowTo(exercise)}
                 draftOf={(index) => drafts[`${id}:${index}`] ?? {}}
                 onDraft={(index, draft) => setDrafts((drafts) => ({ ...drafts, [`${id}:${index}`]: draft }))}
@@ -195,7 +193,6 @@ type CardProps = {
   row: SessionExercise;
   exercise: Exercise;
   previous: SessionExercise["log"];
-  badge: ReactNode;
   onHowTo: () => void;
   draftOf: (index: number) => Draft;
   onDraft: (index: number, draft: Draft) => void;
@@ -205,10 +202,10 @@ type CardProps = {
 };
 
 function ExerciseCard(props: CardProps) {
-  const { nameRef, row, exercise, previous, badge, onHowTo, draftOf, onDraft, onLog, onStart } = props;
+  const { nameRef, row, exercise, previous, onHowTo, draftOf, onDraft, onLog, onStart } = props;
   const { log } = row;
   const { measure } = exercise;
-  const [firstCue] = exercise.howTo.cues;
+  const cues = exercise.howTo.cues.slice(0, 3).join(", ");
   const weighted = measure === "weight_reps";
   const last = log.length - 1;
   const locked = log.length === 1 ? "only one" : log[last] ? "logged" : undefined;
@@ -232,8 +229,7 @@ function ExerciseCard(props: CardProps) {
           </HowToButton>
         </h3>
         <p className="small muted">{doseText(row, exercise)}</p>
-        {badge}
-        {firstCue && <p className="cue">{firstCue}</p>}
+        {cues && <p className="cue">{cues}</p>}
       </div>
       <div>
         <div className={`${rowClass} set-head`}>

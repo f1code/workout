@@ -29,8 +29,6 @@ const session = (exercises: Exercises, finishedAt: number | null = null): Sessio
   trainedMinutes: finishedAt && 1,
 });
 
-const cueOf = (id: string) => windsurfCamp.library.find((e) => e.id === id)!.howTo.cues[0];
-
 type Over = { saveError?: string; finishing?: boolean; timer?: Timer };
 
 function render(exercises: Exercises, before: Exercises = [], over: Over = {}, change = (body: Exercise) => body) {
@@ -76,10 +74,13 @@ test("a session without logged sets cannot finish", () => {
   expect(render([exercise("pull-up", [null])])).toMatch(/<button[^>]* disabled=""[^>]*>Finish \(no sets logged\)</);
 });
 
-test("the open card shows its first cue and opens the how-to, a collapsed row does neither", () => {
-  const html = render([exercise("pull-up", [null]), exercise("single-leg-rdl", [null])]);
+test("the open card shows its first three cues and opens the how-to, a collapsed row does neither", () => {
+  const html = render([exercise("pull-up", [null]), exercise("single-leg-rdl", [null])], [], {}, (body) => ({
+    ...body,
+    howTo: { ...body.howTo, cues: ["a", "b", "c", "d"].map((cue) => `${body.id} ${cue}`) },
+  }));
   const cues = [...html.matchAll(/<p class="cue">(.*?)<\/p>/g)].map((m) => m[1]);
-  expect(cues).toEqual([cueOf("pull-up")]);
+  expect(cues).toEqual(["pull-up a, pull-up b, pull-up c"]);
   const buttons = [...html.matchAll(/(<h3[^>]*>)?<button[^>]*aria-haspopup="dialog"[^>]*>(.*?)<\/button>/g)];
   expect(buttons.map(([, h3, name]) => [!!h3, name])).toEqual([[true, "Pull-up"]]);
 });
@@ -90,15 +91,15 @@ test("an exercise without cues shows no cue line", () => {
 });
 
 test.each([
-  ["never done", [], 2],
+  ["never done", [], 1],
   ["card done before", [exercise("pull-up", [{ value: 5, weightKg: null }])], 1],
-  ["row done before", [exercise("single-leg-rdl", [{ value: 9, weightKg: 12.5 }])], 1],
-  ["planned before, no set logged", [exercise("pull-up", [null])], 2],
+  ["row done before", [exercise("single-leg-rdl", [{ value: 9, weightKg: 12.5 }])], 0],
+  ["planned before, no set logged", [exercise("single-leg-rdl", [null])], 1],
 ])("first time badge: %s", (_, before, badges) => {
   const html = render([exercise("pull-up", [null]), exercise("single-leg-rdl", [null])], before);
   expect(html.match(/First time/g) ?? []).toHaveLength(badges);
   const card = html.match(/<li class="card">.*?<div class="set-row/s)![0];
-  expect(card.includes("First time")).toBe(!before.some((e) => e.exerciseId === "pull-up" && e.log[0]));
+  expect(card).not.toContain("First time");
 });
 
 test("a finishing session locks its list; a save error shows above the clock", () => {

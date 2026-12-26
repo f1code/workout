@@ -166,7 +166,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 - H1 M Tap the exercise name (in the expanded card during a session, anywhere else in lists) → sheet: setup, steps, cues, mistakes, "Watch video".
 - H2 M Video: `videoUrl` when pinned, else YouTube search for `videoQuery`.
 - H3 M Text works offline; video button disabled offline.
-- H4 S Session screen shows first cue inline; badge on never-done exercises.
+- H4 S Open card shows up to three cues inline; collapsed rows badge never-done exercises.
 - H5 L "Rewrite how-to" request for an unclear exercise; user accepts the new text.
 
 ### 6.12 Finish and feedback
