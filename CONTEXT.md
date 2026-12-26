@@ -4,6 +4,18 @@ Generates a personal training cycle for a goal and builds each workout session f
 
 ## Language
 
+**Account**:
+One user's identity on the server, made by the owner by hand. It holds one passkey.
+_Avoid_: Profile (that is equipment, level, age, limitations), login
+
+**Enrollment link**:
+The one-time link that registers an account's passkey, replacing the earlier one.
+_Avoid_: Invitation, sign-up link
+
+**Sign-in session**:
+What keeps a device signed in to an account. "Session" alone means a workout session.
+_Avoid_: Session, login
+
 **Exercise**:
 A movement the user knows, with its how-to and logged history. It belongs to the user and outlives any one goal.
 _Avoid_: Movement, drill

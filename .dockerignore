@@ -7,3 +7,4 @@ node_modules
 *.md
 **/*.test.ts
 ops
+workout.db*

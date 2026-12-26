@@ -2,6 +2,7 @@ import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "r
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import { phaseAt } from "../core/picker.ts";
 import type { Session } from "../core/schema.ts";
+import { signOut } from "./account.ts";
 import { ReloadButton } from "./ReloadButton.tsx";
 import { SessionScreen } from "./Session.tsx";
 import { SaveError, Setup } from "./Setup.tsx";
@@ -234,6 +235,7 @@ function Home({ db, cycle, position, children }: HomeProps) {
       <div className="actions">
         {children}
         <ExportButton db={db} />
+        <SignOutButton db={db} />
       </div>
     </main>
   );
@@ -315,7 +317,7 @@ function NoCycle({ db, onImported }: NoCycleProps) {
 
   return (
     <main>
-      <h1>No cycle yet</h1>
+      <h1 tabIndex={-1}>No cycle yet</h1>
       {!failure && <p>Import a cycle file or a backup, or load the example cycle.</p>}
       {failure && <Errors {...failure} />}
       <div className="actions">
@@ -326,6 +328,7 @@ function NoCycle({ db, onImported }: NoCycleProps) {
         <button className="btn" onClick={() => load("the example cycle", () => parse(windsurfCamp))}>
           Load the example cycle
         </button>
+        <SignOutButton db={db} />
       </div>
     </main>
   );
@@ -379,6 +382,44 @@ function ExportButton({ db }: { db: IDBDatabase }) {
           <p role="alert">Could not export. Reload and try again. ({error})</p>
           <ReloadButton />
         </>
+      )}
+    </>
+  );
+}
+
+function SignOutButton({ db }: { db: IDBDatabase }) {
+  const [error, setError] = useState<Error>();
+  const [busy, setBusy] = useState(false);
+
+  async function confirmAndSignOut() {
+    if (busy || !confirm("Sign out? This deletes all workout data on this device.")) return;
+    setError(undefined);
+    setBusy(true);
+    try {
+      await signOut(db);
+    } catch (error) {
+      setError(error as Error);
+      setBusy(false);
+      return;
+    }
+    // Drops what the app holds in memory; without a stored user it opens on sign-in.
+    location.reload();
+  }
+  return (
+    <>
+      <button className="btn btn-quiet" aria-disabled={busy} onClick={confirmAndSignOut}>
+        Sign out
+      </button>
+      {/* fetch rejects with a TypeError when the server is out of reach. */}
+      {error instanceof TypeError ? (
+        <p role="alert">No connection. Nothing was deleted. Connect to the internet and try again.</p>
+      ) : (
+        error && (
+          <>
+            <p role="alert">Could not sign out. Reload and try again. ({error.message})</p>
+            <ReloadButton />
+          </>
+        )
       )}
     </>
   );
