@@ -259,7 +259,7 @@ test("without a session, /api answers only sign-in and enrollment", async () => 
     expect(res.headers.get("cache-control")).toBe("no-store");
   }
   const { res } = await enroll(tokenOf("gus"));
-  expect((await fetch(`${base}/api/docs`, { headers: { cookie: cookieOf(res) } })).status).toBe(404);
+  expect((await fetch(`${base}/api/anything`, { headers: { cookie: cookieOf(res) } })).status).toBe(404);
 });
 
 test("the session check renews the session, sign out ends it", async () => {

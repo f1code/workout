@@ -3,8 +3,11 @@ import { createServer, type IncomingMessage } from "node:http";
 import { extname, join, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { createAuth, DB, ORIGIN, openDb, type Reply } from "./auth.ts";
+import { createDocs } from "./docs.ts";
 
 const MAX_BODY = 64 * 1024;
+// nginx refuses more before the server sees it (client_max_body_size).
+const MAX_PUSH = 1024 * 1024;
 
 const CONTENT_TYPES: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
@@ -27,12 +30,12 @@ function loadFiles(dist: string) {
 }
 
 /** An empty body reads as `{}`. A number is the status to answer with. */
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown> | 400 | 413> {
+async function readJson(req: IncomingMessage, limit: number): Promise<Record<string, unknown> | 400 | 413> {
   const chunks: Buffer[] = [];
   let size = 0;
-  // Reads past the cap without keeping it: stopping early would cut the connection before the answer.
-  for await (const chunk of req) if ((size += chunk.length) <= MAX_BODY) chunks.push(chunk);
-  if (size > MAX_BODY) return 413;
+  // Reads past the limit without keeping it: stopping early would cut the connection before the answer.
+  for await (const chunk of req) if ((size += chunk.length) <= limit) chunks.push(chunk);
+  if (size > limit) return 413;
   try {
     const body = size ? JSON.parse(Buffer.concat(chunks).toString()) : {};
     return body && typeof body === "object" && !Array.isArray(body) ? body : 400;
@@ -45,17 +48,27 @@ export function createApp(dist: string, db: DatabaseSync, origin: string) {
   const files = loadFiles(dist);
   if (!files.has("/index.html")) throw new Error(`${dist}/index.html is missing: run npm run build`);
   const auth = createAuth(db, origin);
+  const docs = createDocs(db);
 
   async function api(req: IncomingMessage, path: string): Promise<Reply> {
     const route = `${req.method} ${path}`;
     const open = auth.open[route];
     if (open) {
-      const body = await readJson(req);
+      const body = await readJson(req, MAX_BODY);
       return typeof body === "number" ? { status: body } : open(body);
     }
     const userId = auth.userOf(req);
     if (!userId) return { status: 401 };
-    return auth.signedIn[route]?.(req, userId) ?? { status: 404 };
+    if (path !== "/api/docs") return auth.signedIn[route]?.(req, userId) ?? { status: 404 };
+    // The app sends the user whose docs it holds. The cookie may be another's: someone enrolled in this browser
+    // and left at "Passkey saved".
+    if (req.headers["x-user"] !== userId) return { status: 401 };
+    if (req.method === "GET") return docs.pull(userId, req.url!);
+    if (req.method !== "POST") return { status: 404 };
+    const body = await readJson(req, MAX_PUSH);
+    if (typeof body === "number") return { status: body };
+    // Again: the sign-in session may have ended during the read.
+    return auth.userOf(req) === userId ? docs.push(userId, body) : { status: 401 };
   }
 
   return createServer((req, res) => {
