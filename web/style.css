@@ -234,6 +234,8 @@ html:has(dialog[open]) { overflow: hidden; }
 }
 .position-phases [aria-current] { color: var(--ink); font-weight: 800; }
 
+.stats { display: grid; gap: var(--space-2); }
+
 .errors { background: var(--danger-bg); border: var(--stroke) solid var(--danger); border-radius: var(--radius-surface); padding: var(--space-4); }
 .errors h2 { color: var(--danger); }
 .errors ul { list-style: none; padding: 0; margin-top: var(--space-3); }

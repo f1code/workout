@@ -56,6 +56,10 @@ _Avoid_: Attempt, occurrence
 How far the user is through the cycle: trained minutes against the cycle's planned total, never calendar time or session count. It alone selects the phase.
 _Avoid_: Week, program week, day, session number
 
+**Pace**:
+Trained minutes of the last 28 days, in every cycle, per day since the first session, at least 7 and at most 28 days. A break of over 28 days restarts the count. It sets the projected end date.
+_Avoid_: Minutes per week (that is the cycle's plan)
+
 **Swap**:
 Replacing an exercise in today's session with another. Nothing lasting changes.
 _Avoid_: Substitute, replace (a replacement follows a ban)

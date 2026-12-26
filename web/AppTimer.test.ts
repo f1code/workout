@@ -20,6 +20,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
+  // Else the next app opens on the screen of this entry.
+  history.replaceState(null, "");
 });
 
 const button = (text: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === text)!;
@@ -136,9 +138,30 @@ test("a confirmed discard deletes the session and its timer", async () => {
   expect(confirm.mock.calls).toEqual([["Discard session? 2 logged sets will not count."]]);
   expect(document.body.textContent).not.toContain("Session in progress");
   expect(button("Discard session")).toBeUndefined();
+  expect(document.body.textContent).toContain("0 of 135 min, last 7 days");
+  expect(document.body.textContent).not.toContain("Last session");
   expect(document.activeElement).toBe(document.querySelector("h1"));
   expect(await liveSessions(db)).toBe(before - 1);
   await vi.waitFor(() => expect(stored()).toBeNull());
+});
+
+test("home stats follow a finish and the way back, without a reload", async () => {
+  await openHomeWithRest();
+  await shows("0 of 135 min, last 7 days");
+  await shows("The end date shows after your first session");
+  await tap(button("Resume workout"));
+  answerConfirm(true);
+  await tap(button("Finish"));
+  await act(() => vi.waitFor(() => expect(stored()).toBeNull()));
+  await goHome();
+  await shows("Last session: today");
+  await shows("At your pace the cycle ends about ");
+  expect(document.body.textContent).not.toContain("0 of 135 min,");
+
+  await tap(button("View history"));
+  vi.mocked(Date.now).mockReturnValue(NOW + 3 * 24 * 60 * 60_000);
+  await goHome();
+  await shows("Last session: 3 days ago");
 });
 
 test("a cancelled discard keeps the session and its timer", async () => {

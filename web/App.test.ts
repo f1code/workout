@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import { CycleFile, type LoggedSet, type Session } from "../core/schema.ts";
 import { App, Position } from "./App.tsx";
@@ -19,9 +19,14 @@ test.each([
   expect([...html.matchAll(/width:(\d+)[.\d]*%/g)].map((m) => `${m[1]}%`)).toEqual(widths);
 });
 
-afterEach(() => vi.unstubAllGlobals());
+const NOW = 1_800_000_000_000;
+const DAY = 24 * 60 * 60_000;
+beforeEach(() => void vi.spyOn(Date, "now").mockReturnValue(NOW));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
-const NOW = Date.now();
 const set: LoggedSet = { value: 5, weightKg: null };
 
 function renderHome(log: Session["exercises"][number]["log"], over: Partial<Session> = {}) {
@@ -58,6 +63,45 @@ test("home resumes a session with a running timer", () => {
   const timer = { kind: "work", exerciseId: "pull-up", index: 0, seconds: 30, side: null, startsAt: NOW };
   vi.stubGlobal("localStorage", { getItem: () => JSON.stringify({ startedAt: NOW, timer }) });
   expect(renderHome([null, null])).toContain("Resume workout");
+});
+
+const done = (startedAt: number, trainedMinutes: number) => ({ startedAt, finishedAt: NOW, trainedMinutes });
+
+test.each<[string, Partial<Session>, string[]]>([
+  ["no finished session", {}, ["0 of 135 min, last 7 days", "The end date shows after your first session"]],
+  [
+    "a session today",
+    done(NOW, 180),
+    ["180 of 135 min, last 7 days", "At your pace the cycle ends about DATE", "Last session: today"],
+  ],
+  [
+    "a session yesterday",
+    done(NOW - DAY, 45),
+    ["45 of 135 min, last 7 days", "At your pace the cycle ends about DATE", "Last session: yesterday"],
+  ],
+  [
+    "a session long ago",
+    done(NOW - 40 * DAY, 45),
+    [
+      "0 of 135 min, last 7 days",
+      "No end date: no trained minutes in the last 28 days",
+      "Last session: 40 days ago",
+    ],
+  ],
+  [
+    "the cycle total",
+    done(NOW, 1620),
+    [
+      "1620 of 135 min, last 7 days",
+      "Cycle complete. Time for a new goal. Until then, sessions continue the Peak phase.",
+      "Last session: today",
+    ],
+  ],
+])("home stats with %s", (_, over, lines) => {
+  const html = renderHome([set, null], over);
+  const block = html.slice(html.indexOf("</ol>"), html.indexOf('<div class="actions">'));
+  const texts = [...block.matchAll(/<p>(.*?)<\/p>/g)].map(([, text]) => text!.replace(/\d+ [A-Z][a-z]+ \d{4}$/, "DATE"));
+  expect(texts).toEqual(lines);
 });
 
 test("a finished session moves the cycle position", () => {

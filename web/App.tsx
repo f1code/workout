@@ -11,6 +11,7 @@ import { SaveError, Setup } from "./Setup.tsx";
 import {
   finish,
   hasLoggedSets,
+  homeStats,
   isUnfinished,
   libraryOf,
   liveCycle,
@@ -37,6 +38,10 @@ import {
   unlockSound,
 } from "./timer.ts";
 import { type Parsed, parse, parseText, type Problem, toBackup } from "./transfer.ts";
+
+// Built once: Home renders every 250 ms while a timer runs.
+const endFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const agoFormat = new Intl.RelativeTimeFormat("en-GB", { numeric: "auto" });
 
 const PHASE_LABELS = { base: "Base", build: "Build", peak: "Peak" };
 
@@ -121,6 +126,7 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
         history.pushState(lastPlace.current ?? null, "");
         return;
       }
+      setNow(Date.now());
       setPlace(placeOf(state));
       setScreen("home");
     };
@@ -298,7 +304,13 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
   }
   const resumable = session && (hasLoggedSets(session.body) || timer);
   return (
-    <Home db={db} cycle={cycle.body} position={positionIn(docs, cycle.id)} signOutButton={signOutButton}>
+    <Home
+      db={db}
+      cycle={cycle.body}
+      position={positionIn(docs, cycle.id)}
+      stats={homeStats(docs, cycle, now)}
+      signOutButton={signOutButton}
+    >
       <SyncNotice problem={syncProblem} error={syncError} />
       {saveError && <SaveError error={saveError} />}
       {resumable && <ResumeBanner session={session.body} />}
@@ -382,19 +394,23 @@ function ResumeBanner({ session }: { session: Session }) {
   );
 }
 
+type HomeStats = ReturnType<typeof homeStats>;
+
 type HomeProps = {
   db: IDBDatabase;
   cycle: CycleBody;
   position: number;
+  stats: HomeStats;
   signOutButton: ReactNode;
   children: ReactNode;
 };
 
-function Home({ db, cycle, position, signOutButton, children }: HomeProps) {
+function Home({ db, cycle, position, stats, signOutButton, children }: HomeProps) {
   return (
     <main>
       <h1 tabIndex={-1}>{cycle.goal}</h1>
       <Position cycle={cycle} position={position} />
+      <Stats stats={stats} minutesPerWeek={cycle.minutesPerWeek} />
       <div className="actions">
         {children}
         <ExportButton db={db} />
@@ -440,6 +456,26 @@ export function Position({ cycle, position }: { cycle: CycleBody; position: numb
       </ol>
     </div>
   );
+}
+
+function Stats({ stats, minutesPerWeek }: { stats: HomeStats; minutesPerWeek: number }) {
+  const { weekMinutes, daysSinceLast } = stats;
+  return (
+    <div className="stats">
+      <p>
+        {weekMinutes} of {minutesPerWeek} min, last 7 days
+      </p>
+      <p>{endText(stats)}</p>
+      {daysSinceLast !== undefined && <p>Last session: {agoFormat.format(-daysSinceLast, "day")}</p>}
+    </div>
+  );
+}
+
+function endText({ complete, endsAt, daysSinceLast }: HomeStats): string {
+  if (complete) return "Cycle complete. Time for a new goal. Until then, sessions continue the Peak phase.";
+  if (endsAt !== undefined) return `At your pace the cycle ends about ${endFormat.format(endsAt)}`;
+  if (daysSinceLast === undefined) return "The end date shows after your first session";
+  return "No end date: no trained minutes in the last 28 days";
 }
 
 function formatMinutes(minutes: number): string {

@@ -1,5 +1,5 @@
 import { IDBFactory } from "fake-indexeddb";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import { pick, type PickedExercise, swapCandidates } from "../core/picker.ts";
 import type { LoggedSet, Session } from "../core/schema.ts";
@@ -9,6 +9,7 @@ import {
   doseText,
   type Draw,
   finish,
+  homeStats,
   lastMinutes,
   libraryOf,
   liveCycle,
@@ -34,6 +35,7 @@ import { type Change, Doc, openDb, put, readAll, type StoredDoc } from "./store.
 import { parse } from "./transfer.ts";
 
 const NOW = 1_000_000;
+const DAY = 24 * 60 * 60_000;
 
 function fixtureDocs(updatedAt = 1): StoredDoc[] {
   const parsed = parse(windsurfCamp);
@@ -143,6 +145,90 @@ test("start reuses the id of a live unfinished session without logged sets only"
   expect(idAfter(finished)).not.toBe(change.id);
 });
 
+describe("home stats", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const now = Date.UTC(2027, 2, 1, 12);
+  const docs = fixtureDocs();
+  const cycle = liveCycle(docs)!;
+  const total = cycle.body.totalMinutes;
+  type Trained = [daysAgo: number, minutes: number, over?: { cycleId?: string; deleted?: boolean; unfinished?: boolean }];
+
+  const statsOf = (sessions: Trained[], at = now) =>
+    homeStats([...docs, ...sessions.map((session, i) => trained(session, i))], cycle, at);
+
+  function trained([daysAgo, minutes, { cycleId = cycle.id, deleted = false, unfinished = false } = {}]: Trained, i: number) {
+    const { body } = start(docs).change;
+    const startedAt = now - daysAgo * DAY;
+    const done = unfinished ? {} : { finishedAt: startedAt + 1, trainedMinutes: minutes };
+    const pick = { ...body.pick, state: { ...body.pick.state, cycleId } };
+    return stored({ id: `session:${i}`, kind: "session", body: { ...body, pick, startedAt, ...done } }, { deleted });
+  }
+
+  /** From the end date: trained minutes of 28 days over the pace. */
+  const paceDays = (sessions: Trained[]) => {
+    const own = sessions.filter(([, , over]) => !over?.cycleId).reduce((sum, [, minutes]) => sum + minutes, 0);
+    const recent = sessions.filter(([daysAgo]) => daysAgo < 28).reduce((sum, [, minutes]) => sum + minutes, 0);
+    return (((statsOf(sessions).endsAt! - now) / DAY) * recent) / (total - own);
+  };
+
+  test("the week counts finished sessions of every cycle in the last 7 days", () => {
+    const sessions: Trained[] = [
+      [-0.01, 10],
+      [6.99, 20.6],
+      [7, 100],
+      [1, 5, { cycleId: "cycle:other" }],
+      [1, 100, { deleted: true }],
+      [1, 100, { unfinished: true }],
+    ];
+    expect(statsOf(sessions).weekMinutes).toBe(35);
+    // Sums to 0.9999999999999999.
+    expect(statsOf(Array.from({ length: 10 }, (): Trained => [1, 0.1])).weekMinutes).toBe(1);
+  });
+
+  test.each<[string, Trained[], number]>([
+    ["at least 7 days", [[2, 45]], 7],
+    ["since the first session", [[2, 45], [14, 45]], 14],
+    ["at most 28 days", [[2, 45], [20, 45], [40, 45]], 28],
+    ["since the return from a break of over 28 days", [[1, 45], [10, 45], [39, 45], [60, 45]], 10],
+    ["past a break of 20 days", [[1, 45], [21, 45], [35, 45]], 28],
+    ["since the first session of any cycle", [[1, 45], [20, 45, { cycleId: "cycle:other" }]], 20],
+  ])("the pace counts %s", (_, sessions, days) => {
+    expect(paceDays(sessions)).toBeCloseTo(days, 6);
+  });
+
+  test("the end date needs trained minutes in the last 28 days", () => {
+    expect(statsOf([])).toEqual({ weekMinutes: 0, complete: false, endsAt: undefined, daysSinceLast: undefined });
+    expect(statsOf([[28, 45]])).toMatchObject({ endsAt: undefined, daysSinceLast: 28 });
+    expect(statsOf([[1, 0]]).endsAt).toBeUndefined();
+    expect(statsOf([[1, 0.5]]).endsAt).toBeGreaterThan(now);
+    expect(new Date(statsOf([[1, 1e-9]]).endsAt!).getTime(), "in the range of Date").not.toBeNaN();
+  });
+
+  test("the cycle total completes the cycle", () => {
+    expect(statsOf([[1, total - 1]])).toMatchObject({ complete: false, endsAt: expect.any(Number) });
+    for (const minutes of [total - 1e-10, total, total + 50]) {
+      expect(statsOf([[1, minutes]])).toMatchObject({ complete: true, endsAt: undefined });
+    }
+    expect(statsOf([[1, total, { cycleId: "cycle:other" }]]).complete).toBe(false);
+  });
+
+  test("days since the last session follow the device's calendar", () => {
+    vi.stubEnv("TZ", "Europe/Paris");
+    const days = (from: string, to: string) => {
+      const at = new Date(to).getTime();
+      return statsOf([[(now - new Date(from).getTime()) / DAY, 45]], at).daysSinceLast;
+    };
+    expect(days("2027-03-01T00:01", "2027-03-01T23:59")).toBe(0);
+    expect(days("2027-03-01T23:59", "2027-03-02T00:01")).toBe(1);
+    // 23 and 25 hours long.
+    expect(days("2027-03-28T00:30", "2027-03-29T00:10")).toBe(1);
+    expect(days("2027-10-31T00:10", "2027-10-31T23:50")).toBe(0);
+    expect(days("2027-10-30T12:00", "2027-11-01T12:00")).toBe(2);
+    expect(days("2027-03-02T00:01", "2027-03-01T23:59"), "newer than now").toBe(0);
+  });
+});
+
 test("minutes default to the last session's, else 30", () => {
   const docs = fixtureDocs();
   expect(lastMinutes(docs)).toBe(30);
@@ -222,7 +308,6 @@ test("weight prefill: highest-numbered set of this session, else the target load
 });
 
 describe("the next session's target", () => {
-  const DAY = 24 * 60 * 60 * 1000;
   const ONLY = "goblet-squat"; // 8–15 reps; single dumbbell, 2–18 kg in steps of 2.
   const docs = fixtureDocs().filter((doc) => doc.kind !== "prescription" || doc.body.exerciseId === ONLY);
   const cycle = liveCycle(docs)!;

@@ -140,6 +140,12 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 
 **Cycle position.** Number at `--text-num` ("12 h 40"), then "of 27 h" in `--muted`. Below: three equal segments, one per phase, 16 px tall, `--track`, filled with `--accent` from the left. Below: phase names at `--text-s`; current phase in `--ink` at 800, others `--muted`. Mark up as `role="progressbar"` with `aria-valuetext="12 h 40 of 27 h, Build"`.
 
+**Home stats.** Below the cycle position, `--text-m` `--ink`, one paragraph each, gap `--space-2`. No heading, no card, no yellow.
+- "95 of 135 min, last 7 days". The first number may exceed the second.
+- "At your pace the cycle ends about 14 Mar 2027". Before the first session: "The end date shows after your first session". After 28 days without trained minutes: "No end date: no trained minutes in the last 28 days".
+- At the cycle total, in place of the date: "Cycle complete. Time for a new goal. Until then, sessions continue the Peak phase."
+- "Last session: today", "yesterday", "3 days ago". No finished session, no line.
+
 **Error list.** Panel: `--danger-bg`, `--stroke` `--danger` border, `role="alert"`. Heading names the file and the count. One line says nothing was imported. Each item: JSON path in `--font-mono` `--danger`, message below in `--ink`, items split by a 1 px `--danger` rule. Import buttons stay under the panel.
 
 **Set row.** Grid `1.25rem 1fr 4rem 3.25rem 3rem`, gap `--space-2`: set number, last value (`--muted` `--text-s`), weight, reps, check. One header row labels the columns; each input also carries an `aria-label`.

@@ -49,6 +49,42 @@ export function positionIn(docs: StoredDoc[], cycleId: string): number {
   return sumPosition(minutes, 0);
 }
 
+const DAY = 24 * 60 * 60_000;
+const MAX_DATE = 8.64e15;
+
+/** `now` can lag behind a synced session's `startedAt`. */
+export function homeStats(docs: StoredDoc[], cycle: CycleDoc, now: number) {
+  const finished = finishedSessions(docs).map(({ body }) => body);
+  const minutesIn = (days: number) =>
+    finished.filter(({ startedAt }) => startedAt > now - days * DAY).reduce((sum, s) => sum + s.trainedMinutes!, 0);
+  const left = cycle.body.totalMinutes - positionIn(docs, cycle.id);
+  // The same tolerance as `phaseAt`: fractional minutes can sum to just under a whole.
+  const complete = left <= 1e-9;
+  // A break of over 28 days restarts the pace: the empty weeks before the return would lower it.
+  const first = finished.find(({ startedAt }, i) => {
+    const previous = finished[i + 1];
+    return !previous || startedAt - previous.startedAt > 28 * DAY;
+  });
+  const paceDays = first && Math.min(Math.max((now - first.startedAt) / DAY, 7), 28);
+  const minutes = minutesIn(28);
+  // Capped: a backup can hold a tiny fraction of a minute, and formatting a date out of range throws.
+  const endsAt =
+    !complete && paceDays && minutes > 0 ? Math.min(now + ((left * paceDays) / minutes) * DAY, MAX_DATE) : undefined;
+  return {
+    weekMinutes: Math.floor(minutesIn(7) + 1e-9),
+    complete,
+    endsAt,
+    daysSinceLast: finished[0] && calendarDays(finished[0].startedAt, now),
+  };
+}
+
+/** On the device's calendar, at least 0. */
+function calendarDays(from: number, to: number): number {
+  const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0);
+  // Rounded: days have 23 or 25 hours when the clocks change.
+  return Math.max(0, Math.round((midnight(to) - midnight(from)) / DAY));
+}
+
 export function lastMinutes(docs: StoredDoc[]): number {
   return sessions(docs)[0]?.body.pick.state.minutes ?? 30;
 }
