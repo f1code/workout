@@ -95,6 +95,7 @@ export function SessionScreen(props: SessionProps) {
             const id = row.exerciseId;
             const exercise = docs.find((doc) => doc.kind === "exercise" && doc.body.id === id)!.body as Exercise;
             const previous = previousLog(docs, id);
+            const harder = row.suggestHarder && libraryOf(docs).find((e) => e.id === exercise.harderVariant);
             if (id !== current) {
               const logged = loggedCount(row);
               return (
@@ -119,7 +120,8 @@ export function SessionScreen(props: SessionProps) {
                 row={row}
                 exercise={exercise}
                 previous={previous}
-                onHowTo={() => setHowTo(exercise)}
+                harder={harder || undefined}
+                onHowTo={setHowTo}
                 draftOf={(index) => drafts[`${id}:${index}`] ?? {}}
                 onDraft={(index, draft) => setDrafts((drafts) => ({ ...drafts, [`${id}:${index}`]: draft }))}
                 onLog={(log) => onLog(id, log)}
@@ -193,7 +195,9 @@ type CardProps = {
   row: SessionExercise;
   exercise: Exercise;
   previous: SessionExercise["log"];
-  onHowTo: () => void;
+  /** Suggested by progression. */
+  harder: Exercise | undefined;
+  onHowTo: (exercise: Exercise) => void;
   draftOf: (index: number) => Draft;
   onDraft: (index: number, draft: Draft) => void;
   onLog: (log: SessionExercise["log"]) => void;
@@ -202,7 +206,7 @@ type CardProps = {
 };
 
 function ExerciseCard(props: CardProps) {
-  const { nameRef, row, exercise, previous, onHowTo, draftOf, onDraft, onLog, onStart } = props;
+  const { nameRef, row, exercise, previous, harder, onHowTo, draftOf, onDraft, onLog, onStart } = props;
   const { log } = row;
   const { measure } = exercise;
   const cues = exercise.howTo.cues.slice(0, 3).join(", ");
@@ -210,7 +214,7 @@ function ExerciseCard(props: CardProps) {
   const last = log.length - 1;
   const locked = log.length === 1 ? "only one" : log[last] ? "logged" : undefined;
   const rowClass = weighted ? "set-row set-row-weight" : "set-row";
-  const textsAt = (index: number) => draftOf(index).texts ?? prefill(row, previous, index);
+  const textsAt = (index: number) => draftOf(index).texts ?? prefill(row);
   const markInvalid = (index: number) => onDraft(index, { ...draftOf(index), tried: true });
   const next = log.indexOf(null);
 
@@ -224,11 +228,19 @@ function ExerciseCard(props: CardProps) {
     <li className="card">
       <div>
         <h3 ref={nameRef} tabIndex={-1}>
-          <HowToButton className="row-toggle how-to-name" onOpen={onHowTo}>
+          <HowToButton className="row-toggle how-to-name" onOpen={() => onHowTo(exercise)}>
             {exercise.name}
           </HowToButton>
         </h3>
         <p className="small muted">{doseText(row, exercise)}</p>
+        {harder && (
+          <p className="small">
+            Ready for a harder variant:{" "}
+            <HowToButton className="row-toggle how-to-name" onOpen={() => onHowTo(harder)}>
+              {harder.name}
+            </HowToButton>
+          </p>
+        )}
         {cues && <p className="cue">{cues}</p>}
       </div>
       <div>

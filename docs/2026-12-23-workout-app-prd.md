@@ -153,11 +153,11 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 ### 6.10 Progression (no AI)
 
 - R1 M `weight_reps`: all sets at one load and at the top of the rep range → next target takes the next available load for that equipment (A6), at the bottom of the range. Until then: same load, lowest logged reps + 1.
-- R2 M `reps`: lowest logged reps + 1, up to the top of the range; there, suggest `harderVariant`.
-- R3 M `duration`: lowest logged time + 5%, minimum 5 s, up to the top of the range; there, suggest `harderVariant`.
+- R2 M `reps`: lowest logged reps + 1, up to the top of the range; there, suggest `harderVariant`. A suggestion is a line of text on the open card; its name opens the how-to. None when the variant is banned, missing from the library or in the cycle.
+- R3 M `duration`: lowest logged time + 5%, minimum 5 s, up to the top of the range; there, suggest `harderVariant` as in R2.
 - R4 M Targets derive from logged history.
 - R5 S User overrides a target in the session; the next target follows from what was logged.
-- R6 M At the heaviest available load: add reps past the range, up to +5, then suggest `harderVariant`.
+- R6 M At the heaviest available load: add reps past the range, up to +5, then suggest `harderVariant` as in R2.
 - R7 M `weight_reps`: bottom of the range missed in two consecutive exposures → load drops 10%, rounded down to an available load, or to the lightest when none is that low; a load already at or under the lightest stays. Reps at the bottom.
 - R8 M No session for 14+ days → the first target of each exercise drops 10%: reps or seconds, never under the bottom of the range. `weight_reps` keeps its load unless the reps would go under the bottom or the range changed; then the load drops as in R7.
 - R9 M A revision or a new cycle changes a range → `weight_reps`: keep the last load; target the bottom of the new range. `reps` and `duration` follow the log, kept in the new range.
@@ -228,14 +228,14 @@ Starting point; the harness tunes the parameters (§12).
 6. Pass 2, rotating: score = `priority × favorite × staleness × slotWeights[slot]`. `favorite` = 2 or 1, for warmups and cooldowns too. `staleness` = days since this exercise was last done, minimum 1; never done = 14. Slot weight 1 where the phase names none. Greedy fill by score until budget. One exercise per pattern before repeats, anchors' patterns included. Shrink the last pick to `minSets` to fit.
 7. Health hold: with 25+ min of main time (sessions of 30 min and up), pass 2 holds 30% of main time for `focus: health`, anchors counted. A goal exercise may use only the time left after what health is still owed; health exercises may use all of it. Score order and one-per-pattern stand. Step 9 has no hold. Where no health exercise fits the gap, health gets under 30%.
 8. Requested exercise without a logged set in any cycle (E7): first in pass 2, where budget and guard allow; by score among several. It overrides one-per-pattern and the health hold.
-9. Pick warmups matching the patterns of the main picks; cooldown likewise. Then spend the leftover of the whole budget: add rotating exercises by the rules of steps 6 and 8, then add sets to main picks below `sets`, anchors included, even under 15 min of main time. Refuse a set that takes anchor time past half the main time plus one anchor.
+9. Pick warmups matching the patterns of the main picks; cooldown likewise. Then spend the leftover of the whole budget: add rotating exercises by the rules of steps 6 and 8, then add sets to main picks below `sets`, anchors included, even under 15 min of main time. Refuse a set that takes anchor time past half the main time plus one anchor. A session still under 85% of its minutes then gives warmups and cooldowns every set that fits, up to `sets`; mid-session adjust does not.
 10. Order by slot: warmup → power → strength → accessory → core → conditioning → cooldown. Within slot: anchors, then score descending.
 11. Ties: seeded hash of exercise id. Same inputs give the same session.
 12. Where the phase holds too few exercises for the minutes, the picker fills what it can and shows the shorter estimate.
 
 Expected: 1 / 2 / 3 / 4 anchors at 15 / 30 / 45 / 60 min; 6–11 exposures per anchor per phase.
 
-Time estimate per exercise: `sets × (work + restSec) + 45 s`; `work` = target reps × 3 s, or target seconds; doubled for per-side. Target: bottom of the range until progression (§6.10) sets one. After 3 logs, multiply by that exercise's observed/estimated ratio.
+Time estimate per exercise: `sets × (work + restSec) + 45 s`; `work` = target reps × 3 s, or target seconds; doubled for per-side. Target: from progression (§6.10). After 3 logs, multiply by that exercise's observed/estimated ratio.
 
 Trained minutes of a session: the same estimate over the sets logged. Frozen when the session finishes.
 
@@ -301,7 +301,7 @@ Profile equipment item: `{ name, note, loads }`, e.g. `{ "name": "dumbbells", "n
 ### 9.1 Setup
 
 - `npm run harness` runs it; `npm test` includes it. Code in `harness/`, outside the app.
-- `simulate(file, schedule, seed, picker) → sessions[]`, each with its picker input. `file`: profile, library and cycle. Fake clock, simulated user completes every set at target, until trained minutes reach the cycle total.
+- `simulate(file, schedule, seed, picker) → sessions[]`, each with its picker input. `file`: profile, library and cycle. Fake clock, simulated user completes every set at target, a first load being the lightest listed, until trained minutes reach the cycle total.
 - Schedules, as `[days since last session, minutes]`, repeating; 20 seeds each:
   - 3×/week: `[2,45] [2,45] [3,45]`
   - 5×/week: `[1,25] [1,25] [1,25] [1,25] [3,25]`
@@ -386,7 +386,7 @@ Lint leaves P4's counts (25–30 exercises, 12–15 rotating) alone: requests (E
 
 ## 12. Open
 
-Parameters the harness tunes (§7): anchor half, recovery guard 36 h, health hold 30% at 25+ min, favorite factor 2, never-done staleness 14, `minSets` threshold 15 min.
+Parameters the harness tunes (§7): anchor half, recovery guard 36 h, health hold 30% at 25+ min, favorite factor 2, never-done staleness 14, `minSets` threshold 15 min, warmup and cooldown sets under 85% fill.
 
 Known effects to watch:
 - The picker fills 85–100% of entered minutes, so a cycle runs about a week longer than 12 weeks of entered minutes. The projected end date (O1) shows it.
@@ -420,7 +420,7 @@ Decided 2026-12-25; see `docs/adr/`. Hosting (image, Dokku app) ships with the M
 - Push: `POST /api/docs` with `{docs}`, at most 1 MB, answers 204. It stores all docs or, when one is malformed (400), none. A doc replaces the stored one only when its `updatedAt` is later (S3); others are skipped without error.
 - Pull: `GET /api/docs?cursor=N` answers `{docs, cursor}`: docs with `seq > N`, deleted ones and the device's own included, and the user's highest `seq`. No paging.
 - Push and pull need the header `X-User`: the user id in `localStorage`. The server answers 401 when it differs from the sign-in session's user, as after someone else enrolls in the same browser. Neither renews the sign-in session.
-- Session doc keeps pick input `{state, now, seed, pickerVersion}` and its trained minutes; `state` is `{cycleId, cyclePosition, minutes}`: references, no snapshot; each logged exercise keeps its `restSec`, so trained minutes stay computable after a revision drops the prescription. `trainedMinutes` is null until `finishedAt` is set, then frozen. Each exercise has `log`: one `{value, weightKg}` per set row, null = not logged; `value` is reps or seconds, `weightKg` is null without weight. Feedback doc keeps a full replay snapshot.
+- Session doc keeps pick input `{state, now, seed, pickerVersion}` and its trained minutes; `state` is `{cycleId, cyclePosition, minutes}`: references, no snapshot; each logged exercise keeps its `restSec`, so trained minutes stay computable after a revision drops the prescription. `trainedMinutes` is null until `finishedAt` is set, then frozen. Each exercise has `log`: one `{value, weightKg}` per set row, null = not logged; `value` is reps or seconds, `weightKg` is null without weight. Each exercise also keeps its `weightKg` target (null = none, or the user enters it), the `range` it is logged under and `suggestHarder`, so sync or a reload mid-session moves no target. The three are optional: older sessions lack them. Feedback doc keeps a full replay snapshot.
 - The running timer sits in `localStorage`, tagged with the session's `startedAt`; it never syncs.
 - Four LLM operations. Generate (with optional question round), revise and request exercise share one schema; equipment conversion (A6) has its own, `ProfileReply`. Server builds the prompt, calls the model, lints, retries (P6) and enforces allowlist and limits (P9, E10).
 - LLM operations run as jobs, detached from the request: POST returns a job id, client polls (P3). Dokku nginx cuts requests at 60 s (`proxy-read-timeout`; GradeBee task 200). Pending proposals live in a `jobs` table outside `docs`, so a rejected one leaves nothing (P8).

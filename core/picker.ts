@@ -1,7 +1,10 @@
-import { estimateSeconds, type LoggedExercise, openSeconds } from "./estimate.ts";
-import { type Cycle, type Exercise, isMain, type Phase, type Prescription, type Session, SLOTS } from "./schema.ts";
+import { estimateSeconds, openSeconds } from "./estimate.ts";
+import { type LoggedSession, type NextTarget, nextTarget } from "./progression.ts";
+import {
+  type Cycle, type Exercise, isMain, type Phase, type Prescription, type Profile, type Session, SLOTS,
+} from "./schema.ts";
 
-export const PICKER_VERSION = 1;
+export const PICKER_VERSION = 2;
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -14,6 +17,7 @@ const HEALTH_HOLD_MAIN_SECONDS = 25 * 60;
 const FAVORITE_FACTOR = 2;
 const NEVER_DONE_STALENESS = 14;
 const SHORT_MAIN_SECONDS = 15 * 60;
+const FILL_SHARE = 0.85;
 
 /**
  * `startedAt`: epoch milliseconds.
@@ -21,12 +25,13 @@ const SHORT_MAIN_SECONDS = 15 * 60;
  */
 export type HistorySession = {
   startedAt: number;
-  exercises: (LoggedExercise & Pick<Prescription, "slot">)[];
+  exercises: (LoggedSession["exercises"][number] & Pick<Prescription, "slot">)[];
 };
 
 export type PickInput = {
   cycle: Cycle;
   library: Exercise[];
+  profile: Pick<Profile, "equipment">;
   history: HistorySession[];
   /** Minutes. */
   cyclePosition: number;
@@ -39,13 +44,11 @@ export type PickInput = {
   shown?: string[][];
 };
 
-export type PickedExercise = {
+export type PickedExercise = NextTarget & {
   exerciseId: string;
   slot: Prescription["slot"];
   anchor: boolean;
   sets: number;
-  /** Reps or seconds, by the exercise's `measure`. */
-  target: number;
   estimatedSeconds: number;
 };
 
@@ -64,16 +67,15 @@ type Role = Pick<
 type SessionRow = Session["exercises"][number];
 
 /** `sets` includes the `logged` ones. */
-type Choice = { p: Role; sets: number; logged: number; target: number };
-
-const fresh = (p: Prescription): Choice => ({ p, sets: p.sets, logged: 0, target: targetOf(p) });
+type Choice = NextTarget & { p: Role; sets: number; logged: number };
 
 const warmupReserve = (seconds: number) => Math.max(seconds * 0.1, 3 * 60);
 const cooldownReserve = (seconds: number) => Math.max(seconds * 0.05, 2 * 60);
 const healthHold = (mainTime: number) => (mainTime >= HEALTH_HOLD_MAIN_SECONDS ? mainTime * HEALTH_SHARE : 0);
 
 /** The rules of PRD §7 that `pick`, `swapCandidates` and `adjust` share. */
-function rulesOf({ cycle, library, history, cyclePosition, now, seed, shown = [] }: PickInput) {
+function rulesOf(input: PickInput) {
+  const { cycle, library, profile, history, cyclePosition, now, seed, shown = [] } = input;
   const phase = phaseAt(cycle, cyclePosition);
   const byId = new Map(library.map((e) => [e.id, e]));
   const exerciseOf = (p: Pick<Role, "exerciseId">) => byId.get(p.exerciseId)!;
@@ -83,6 +85,17 @@ function rulesOf({ cycle, library, history, cyclePosition, now, seed, shown = []
     (p) =>
       p.phases.includes(phase.name) && !exerciseOf(p).ban && !(isGuarded(p.slot) && recovering.has(pattern(p))),
   );
+
+  const prescribed = new Set(cycle.prescriptions.map((p) => p.exerciseId));
+  const canSuggest = (id: string | null) => library.some((e) => e.id === id && !e.ban && !prescribed.has(e.id));
+  const targets = new Map(
+    allowed.map((prescription) => {
+      const exercise = exerciseOf(prescription);
+      const next = nextTarget({ exercise, prescription, equipment: profile.equipment, history, now });
+      return [exercise.id, { ...next, suggestHarder: next.suggestHarder && canSuggest(exercise.harderVariant) }];
+    }),
+  );
+  const fresh = (p: Prescription): Choice => ({ p, sets: p.sets, logged: 0, ...targets.get(p.exerciseId)! });
 
   const cost = ({ p, target }: Choice, sets: number) => estimateSeconds(exerciseOf(p), p, sets, target);
   const time = (choices: Choice[]) => choices.reduce((sum, c) => sum + cost(c, c.sets), 0);
@@ -138,12 +151,12 @@ function rulesOf({ cycle, library, history, cyclePosition, now, seed, shown = []
     }
   };
 
-  /** Raises `sets` in place on the exercises of `main` without a logged set. */
-  const addSets = (main: Choice[], mainTime: number, leftover: () => number) => {
-    const anchors = main.filter(({ p }) => p.anchor);
+  /** Raises `sets` in place on the `choices` without a logged set. */
+  const addSets = (choices: Choice[], mainTime: number, leftover: () => number) => {
+    const anchors = choices.filter(({ p }) => p.anchor);
     const anchorsWithinCap = () =>
       time(anchors) - Math.max(0, ...anchors.map((a) => time([a]))) <= mainTime * ANCHOR_SHARE;
-    for (const choice of main.filter(({ logged }) => !logged)) {
+    for (const choice of choices.filter(({ logged }) => !logged)) {
       while (choice.sets < choice.p.sets) {
         choice.sets++;
         if (leftover() < 0 || (choice.p.anchor && !anchorsWithinCap())) {
@@ -160,19 +173,21 @@ function rulesOf({ cycle, library, history, cyclePosition, now, seed, shown = []
     anchor: c.p.anchor,
     sets: c.sets,
     target: c.target,
+    weightKg: c.weightKg,
+    suggestHarder: c.suggestHarder,
     estimatedSeconds: openTime([c]),
   });
 
   return {
-    phase, allowed, exerciseOf, pattern, time, openTime, setsThatFit, byScore, byLongestSinceDone, byDisplayOrder,
-    addAnchors, addRotating, addSets, picked,
+    phase, allowed, exerciseOf, pattern, fresh, time, openTime, setsThatFit, byScore, byLongestSinceDone,
+    byDisplayOrder, addAnchors, addRotating, addSets, picked,
   };
 }
 
 /** PRD §7. */
 export function pick(input: PickInput): PickedSession {
   const {
-    phase, allowed, pattern, time, setsThatFit, byScore, byLongestSinceDone, byDisplayOrder,
+    phase, allowed, pattern, fresh, time, setsThatFit, byScore, byLongestSinceDone, byDisplayOrder,
     addAnchors, addRotating, addSets, picked,
   } = rulesOf(input);
   const budget = input.minutes * 60;
@@ -209,6 +224,8 @@ export function pick(input: PickInput): PickedSession {
     const leftover = () => budget - time([...reserves, ...main]);
     main.push(...addRotating(main, pool, leftover(), 0));
     addSets(main, mainTime, leftover);
+    // Only here: longer cooldowns cost anchors when `adjust` cuts the session.
+    if (budget - leftover() < budget * FILL_SHARE) addSets(reserves, mainTime, leftover);
 
     return {
       pickerVersion: PICKER_VERSION,
@@ -238,7 +255,7 @@ export function swapCandidates(
   exerciseId: string,
   leaveOut: readonly string[],
 ): PickedExercise[] {
-  const { allowed, pattern, setsThatFit, byScore, picked } = rulesOf(input);
+  const { allowed, pattern, fresh, setsThatFit, byScore, picked } = rulesOf(input);
   const old = exercises.find((e) => e.exerciseId === exerciseId)!;
   const out = new Set([...leaveOut, ...exercises.map((e) => e.exerciseId)]);
   const free = allowed.filter((p) => !out.has(p.exerciseId)).sort(byScore);
@@ -267,7 +284,7 @@ export function adjust(
   leaveOut: readonly string[],
 ): Pick<PickedSession, "exercises" | "estimatedSeconds"> {
   const {
-    allowed, exerciseOf, time, openTime, byScore, byLongestSinceDone, byDisplayOrder,
+    allowed, exerciseOf, fresh, time, openTime, byScore, byLongestSinceDone, byDisplayOrder,
     addAnchors, addRotating, addSets, picked,
   } = rulesOf(input);
   const remaining = input.minutes * 60;
@@ -327,7 +344,8 @@ export function adjust(
 }
 
 /** Without a prescription (it left the cycle) the row scores 0. */
-function choiceOf({ exerciseId, slot, anchor, restSec, target, log }: SessionRow, prescription?: Prescription): Choice {
+function choiceOf(row: SessionRow, prescription?: Prescription): Choice {
+  const { exerciseId, slot, anchor, restSec, target, log } = row;
   const sets = log.length;
   const p = prescription ?? { focus: "goal", priority: 0, source: "generated", sets, minSets: sets };
   return {
@@ -335,6 +353,8 @@ function choiceOf({ exerciseId, slot, anchor, restSec, target, log }: SessionRow
     sets,
     logged: log.filter((set) => set !== null).length,
     target,
+    weightKg: row.weightKg ?? null,
+    suggestHarder: row.suggestHarder ?? false,
   };
 }
 
@@ -353,11 +373,6 @@ export function phaseAt({ phases, totalMinutes }: Pick<Cycle, "phases" | "totalM
   // Fractional minutes plus jump credit can sum to just under the boundary.
   const index = Math.floor((position * phases.length) / totalMinutes + 1e-9);
   return phases[Math.min(index, phases.length - 1)]!;
-}
-
-/** Bottom of the range until progression sets targets (§6.10). */
-export function targetOf({ reps, seconds }: Prescription): number {
-  return (reps ?? seconds)![0];
 }
 
 function lastDoneTimes(history: HistorySession[]): Map<string, number> {

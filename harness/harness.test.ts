@@ -89,7 +89,13 @@ describe("simulate", () => {
       expect(input.history).toHaveLength(i);
       const logged = sessions[i + 1]?.input.history.at(-1)!.exercises;
       if (logged) {
-        expect(logged.map((e) => e.sets)).toEqual(session.exercises.map((e) => Array(e.sets).fill(e.target)));
+        expect(logged.map((e) => e.sets.map((s) => s.value))).toEqual(session.exercises.map((e) => Array(e.sets).fill(e.target)));
+        session.exercises.forEach(({ exerciseId, weightKg }, j) => {
+          const { measure, equipment } = fixture.library.find((e) => e.id === exerciseId)!;
+          const lightest = equipment.includes("bands") ? 10 : 2;
+          const expected = weightKg ?? (measure === "weight_reps" ? lightest : null);
+          expect(new Set(logged[j]!.sets.map((s) => s.weightKg))).toEqual(new Set([expected]));
+        });
       }
       position += session.estimatedSeconds / 60;
     });
@@ -119,7 +125,7 @@ describe("checkSession", () => {
   const trainedHeavy = (hoursAgo: number) => ({
     history: [{
       startedAt: input.now - hoursAgo * 3_600_000,
-      exercises: [{ exerciseId: heavy.exerciseId, slot: heavy.slot, sets: [heavy.target] }],
+      exercises: [{ exerciseId: heavy.exerciseId, slot: heavy.slot, sets: [{ value: heavy.target, weightKg: null }] }],
     }],
   });
   const later = fixture.cycle.prescriptions.find((p) => !p.phases.includes("base"))!;
@@ -176,7 +182,7 @@ describe("checkSession", () => {
     test("need no banned or recovering exercise", () => {
       const strength = pool.prescriptions.filter((p) => p.slot === "strength").map((p) => p.exerciseId);
       const rest = whole.filter((e) => !strength.includes(e.exerciseId));
-      const lately = { startedAt: input.now, exercises: strength.map((exerciseId) => ({ exerciseId, slot: "strength" as const, sets: [1] })) };
+      const lately = { startedAt: input.now, exercises: strength.map((exerciseId) => ({ exerciseId, slot: "strength" as const, sets: [{ value: 1, weightKg: null }] })) };
       expect(withExercises(rest, { cycle: pool, minutes: 120 })).toContain("fill");
       expect(withExercises(rest, { cycle: pool, minutes: 120, history: [lately] })).toEqual([]);
       expect(withExercises(rest, { cycle: pool, minutes: 120, library: withBans(...strength).library })).toEqual([]);

@@ -10,12 +10,13 @@ import { parse } from "./transfer.ts";
 
 type Exercises = Session["exercises"];
 
-const exercise = (exerciseId: string, log: Exercises[number]["log"]): Exercises[number] => ({
+const exercise = (exerciseId: string, log: Exercises[number]["log"], weightKg: number | null = null): Exercises[number] => ({
   exerciseId,
   slot: "strength",
   anchor: true,
   sets: log.length,
   target: 8,
+  weightKg,
   restSec: 60,
   log,
 });
@@ -57,7 +58,7 @@ function render(exercises: Exercises, before: Exercises = [], over: Over = {}, c
 
 test("a partly logged session opens its first exercise with open sets", () => {
   const html = render(
-    [exercise("pull-up", [{ value: 5, weightKg: null }]), exercise("single-leg-rdl", [null, null])],
+    [exercise("pull-up", [{ value: 5, weightKg: null }]), exercise("single-leg-rdl", [null, null], 14)],
     [exercise("single-leg-rdl", [{ value: 9, weightKg: 12.5 }])],
   );
   const [, collapsed, card] = html.match(/(<button class="row-toggle".*?<\/button>).*?(<li class="card">.*)/s)!;
@@ -66,7 +67,8 @@ test("a partly logged session opens its first exercise with open sets", () => {
   expect(card).toContain("Single-leg Romanian deadlift");
   expect(card).toContain("12.5 × 9");
   const values = [...card!.matchAll(/class="input"[^>]* value="([^"]*)"/g)].map((m) => m[1]);
-  expect(values).toEqual(["12.5", "8", "", "8"]);
+  expect(values).toEqual(["14", "8", "14", "8"]);
+  expect(card).toContain("2 sets of 8 reps at 14 kg, each side");
   expect(html).toMatch(/<button class="btn btn-primary"[^>]*>Finish</);
 });
 
@@ -83,6 +85,18 @@ test("the open card shows its first three cues and opens the how-to, a collapsed
   expect(cues).toEqual(["pull-up a, pull-up b, pull-up c"]);
   const buttons = [...html.matchAll(/(<h3[^>]*>)?<button[^>]*aria-haspopup="dialog"[^>]*>(.*?)<\/button>/g)];
   expect(buttons.map(([, h3, name]) => [!!h3, name])).toEqual([[true, "Pull-up"]]);
+});
+
+test("the open card names the harder variant only when suggested and in the library", () => {
+  const line = (row: Partial<Exercises[number]>, change?: (body: Exercise) => Exercise) => {
+    const html = render([{ ...exercise("scapular-pull-up", [null]), ...row }], [], {}, change);
+    return html.match(/<p class="small">Ready for a harder variant: <button[^>]*aria-haspopup="dialog"[^>]*>(.*?)<\/button><\/p>/)?.[1];
+  };
+  expect(line({ suggestHarder: true })).toBe("Pull-up");
+  expect(line({ suggestHarder: false })).toBeUndefined();
+  expect(line({})).toBeUndefined();
+  expect(line({ suggestHarder: true }, (body) => ({ ...body, harderVariant: null }))).toBeUndefined();
+  expect(line({ suggestHarder: true }, (body) => ({ ...body, harderVariant: "gone" }))).toBeUndefined();
 });
 
 test("an exercise without cues shows no cue line", () => {

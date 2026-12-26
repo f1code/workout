@@ -56,11 +56,12 @@ const runningSession = (cycleId: string): Session => ({
   trainedMinutes: null,
 });
 
-async function openSession() {
+async function openSession(row: Partial<Session["exercises"][number]> = {}) {
   vi.spyOn(Date, "now").mockReturnValue(NOW);
   const camp = campDocs();
   const cycleId = camp.find(({ kind }) => kind === "cycle")!.id;
   const body = runningSession(cycleId);
+  Object.assign(body.exercises[0]!, row);
   const docs = [...camp, { id: `session:${crypto.randomUUID()}`, kind: "session", body }];
   const initialDocs = docs.map((doc) => ({ updatedAt: NOW, deleted: false, unsent: true, ...doc }) as StoredDoc);
   const db = await openDb();
@@ -69,6 +70,12 @@ async function openSession() {
   await tap(button("Resume workout"));
   return db;
 }
+
+test("the suggested harder variant opens its own how-to", async () => {
+  await openSession({ exerciseId: "scapular-pull-up", suggestHarder: true });
+  await tap(button("Pull-up"));
+  expect(document.querySelector("#how-to-title")!.textContent).toBe("Pull-up");
+});
 
 const failNextSave = (db: IDBDatabase, error = new Error("disk full")) =>
   vi.spyOn(db, "transaction").mockImplementationOnce(() => {

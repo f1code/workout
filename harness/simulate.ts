@@ -1,6 +1,7 @@
 import { cyclePosition, trainedMinutes } from "../core/estimate.ts";
 import { type HistorySession, pick, type PickedSession, type PickInput } from "../core/picker.ts";
-import type { CycleFile } from "../core/schema.ts";
+import { loadsFor } from "../core/progression.ts";
+import type { CycleFile, LoggedSet } from "../core/schema.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const START = Date.UTC(2027, 0, 1);
@@ -20,9 +21,9 @@ export const SCHEDULES: Record<string, Schedule> = {
 
 export const fixedLength = (minutes: number): Schedule => [[1, minutes], [2, minutes], [3, minutes], [4, minutes]];
 
-/** PRD §9.1. The user completes every set at target. */
+/** PRD §9.1. The user completes every set at target; a first load is the lightest listed. */
 export function simulate(
-  { cycle, library }: CycleFile,
+  { cycle, library, profile }: CycleFile,
   schedule: Schedule,
   seed: number,
   picker: Picker = pick,
@@ -36,15 +37,16 @@ export function simulate(
     const n = sessions.length;
     const [days, minutes] = schedule[n % schedule.length]!;
     now += days * DAY_MS;
-    const input = { cycle, library, history, cyclePosition: position, minutes, now, seed: seed * 1000 + n };
+    const input = { cycle, library, profile, history, cyclePosition: position, minutes, now, seed: seed * 1000 + n };
     const session = picker(input);
-    const exercises = session.exercises.map(({ exerciseId, slot, sets, target }) => ({
-      exerciseId,
-      slot,
-      restSec: restSec.get(exerciseId)!,
-      sets: Array<number>(sets).fill(target),
-    }));
-    const added = trainedMinutes(exercises, library);
+    const exercises = session.exercises.map(({ exerciseId, slot, sets, target, weightKg }) => {
+      const exercise = library.find((e) => e.id === exerciseId)!;
+      const first = exercise.measure === "weight_reps" ? loadsFor(exercise, profile.equipment)[0] : undefined;
+      const set: LoggedSet = { value: target, weightKg: weightKg ?? first ?? null };
+      return { exerciseId, slot, restSec: restSec.get(exerciseId)!, sets: Array<LoggedSet>(sets).fill(set) };
+    });
+    const values = exercises.map((e) => ({ ...e, sets: e.sets.map(({ value }) => value) }));
+    const added = trainedMinutes(values, library);
     if (!added) throw new Error(`seed ${seed}, session ${n + 1} trains nothing: the cycle would never end`);
     sessions.push({ input, session });
     trained.push(added);

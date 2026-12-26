@@ -1,5 +1,5 @@
 import { IDBFactory } from "fake-indexeddb";
-import { expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import { pick } from "../core/picker.ts";
 import type { LoggedSet, Session } from "../core/schema.ts";
@@ -96,16 +96,17 @@ test("a session keeps its pick input, the remaining exercises and this proposal'
     state: { cycleId: liveCycle(docs)!.id, cyclePosition: 0, minutes: 30 },
     now: NOW,
     seed: 7,
-    pickerVersion: 1,
+    pickerVersion: 2,
   });
   expect(change.body).toMatchObject({ startedAt: NOW + 5, finishedAt: null, removed: [gone] });
-  const rest = new Map(windsurfCamp.cycle.prescriptions.map((p) => [p.exerciseId, p.restSec]));
+  const prescriptions = new Map(windsurfCamp.cycle.prescriptions.map((p) => [p.exerciseId, p]));
   expect(change.body.exercises).toEqual(
     all
       .filter(({ exerciseId }) => exerciseId !== gone)
       .map(({ estimatedSeconds, ...exercise }) => ({
         ...exercise,
-        restSec: rest.get(exercise.exerciseId),
+        range: prescriptions.get(exercise.exerciseId)!.reps ?? prescriptions.get(exercise.exerciseId)!.seconds,
+        restSec: prescriptions.get(exercise.exerciseId)!.restSec,
         log: Array(exercise.sets).fill(null),
       })),
   );
@@ -161,11 +162,12 @@ test.each([
 });
 
 test.each([
-  [3, 8, "weight_reps", true, "3 sets of 8 reps, each side"],
-  [1, 1, "reps", false, "1 set of 1 rep"],
-  [3, 30, "duration", false, "3 sets of 30 s"],
-] as const)("dose: %i × %i %s", (sets, target, measure, perSide, text) => {
-  expect(doseText({ sets, target }, { measure, perSide })).toBe(text);
+  [3, 8, 12.5, "weight_reps", true, "3 sets of 8 reps at 12.5 kg, each side"],
+  [3, 8, null, "weight_reps", true, "3 sets of 8 reps, each side"],
+  [1, 1, undefined, "reps", false, "1 set of 1 rep"],
+  [3, 30, null, "duration", false, "3 sets of 30 s"],
+] as const)("dose: %i × %i at %s, %s", (sets, target, weightKg, measure, perSide, text) => {
+  expect(doseText({ sets, target, weightKg }, { measure, perSide })).toBe(text);
 });
 
 test("finished sessions give history and position; other cycles count for history only", () => {
@@ -185,11 +187,11 @@ test("finished sessions give history and position; other cycles count for histor
   expect(pickInput(all, cycle, NOW, 7)).toMatchObject({
     cyclePosition: mine.body.trainedMinutes,
     history: [
-      { startedAt: 2, exercises: [{ exerciseId: "pull-up", slot: "strength", sets: [6] }] },
+      { startedAt: 2, exercises: [{ exerciseId: "pull-up", slot: "strength", sets: [set(6)] }] },
       {
         startedAt: 1,
         exercises: [
-          { exerciseId: "pull-up", slot: "strength", sets: [5, 7] },
+          { exerciseId: "pull-up", slot: "strength", sets: [set(5), set(7)] },
           { exerciseId: "single-leg-rdl", slot: "strength", sets: [] },
         ],
       },
@@ -205,13 +207,79 @@ test("previous sets come from the latest finished session that logged the exerci
   expect(previousLog(all, "single-leg-rdl")).toEqual([]);
 });
 
-test("weight prefill: highest-numbered set of this session, else the same set last time, else blank", () => {
-  const last = [set(8, 10), set(8, 12)];
-  const weight = (log: SessionExercise["log"], previous: SessionExercise["log"], index: number) =>
-    prefill({ log, target: 8 }, previous, index);
-  expect(weight([set(6, 20), set(6, 22.5), null], last, 2)).toEqual({ weight: "22.5", value: "8" });
-  expect(weight([null, null, null], last, 1)).toEqual({ weight: "12", value: "8" });
-  expect(weight([null, null, null], last, 2)).toEqual({ weight: "", value: "8" });
+test("weight prefill: highest-numbered set of this session, else the target load, else blank", () => {
+  const log = [null, null, null];
+  expect(prefill({ log: [set(6, 20), set(6, 22.5), null], target: 8, weightKg: 12 })).toEqual({ weight: "22.5", value: "8" });
+  expect(prefill({ log, target: 8, weightKg: 12 })).toEqual({ weight: "12", value: "8" });
+  expect(prefill({ log, target: 8, weightKg: null })).toEqual({ weight: "", value: "8" });
+  expect(prefill({ log, target: 8 })).toEqual({ weight: "", value: "8" });
+});
+
+describe("the next session's target", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const ONLY = "goblet-squat"; // 8–15 reps; single dumbbell, 2–18 kg in steps of 2.
+  const docs = fixtureDocs().filter((doc) => doc.kind !== "prescription" || doc.body.exerciseId === ONLY);
+  const cycle = liveCycle(docs)!;
+
+  function next(all: StoredDoc[], now: number) {
+    const input = { ...pickInput(all, cycle, now, 7), minutes: 15 };
+    return sessionChange({ docs: all, cycleId: cycle.id, input, picked: pick(input), removed: new Set(), startedAt: now });
+  }
+
+  /** The row after one finished session per entry; an entry is `[day, ...sets]`. */
+  function after(...sessions: [day: number, ...sets: LoggedSet[]][]) {
+    let all = docs;
+    for (const [day, ...sets] of sessions) {
+      const change = next(all, day * DAY);
+      const body = finish(withLog(change.body, ONLY, sets), libraryOf(all), day * DAY + 1);
+      all = [...all, stored({ ...change, body })];
+    }
+    const last = sessions.at(-1)![0];
+    return (gap: number, change = (docs: StoredDoc[]) => docs) =>
+      next(change(all), (last + gap) * DAY).body.exercises[0]!;
+  }
+  const three = (value: number, weightKg: number) => [set(value, weightKg), set(value, weightKg), set(value, weightKg)];
+
+  test("R1: the top of the range raises the load, and the first set prefills it", () => {
+    const row = after([1, ...three(15, 10)])(2);
+    expect(row).toMatchObject({ target: 8, weightKg: 12, range: [8, 15], suggestHarder: false });
+    expect(prefill(row)).toEqual({ weight: "12", value: "8" });
+  });
+
+  test("R5: logged values move it, not the earlier target", () => {
+    expect(after([1, ...three(8, 10)])(2)).toMatchObject({ target: 9, weightKg: 10 });
+    expect(after([1, ...three(8, 10)], [3, ...three(12, 14)])(2)).toMatchObject({ target: 13, weightKg: 14 });
+  });
+
+  test("R6: at the heaviest load reps pass the range", () => {
+    expect(after([1, ...three(15, 18)])(2)).toMatchObject({ target: 16, weightKg: 18 });
+    expect(after([1, ...three(19, 18)])(2)).toMatchObject({ target: 20, weightKg: 18 });
+  });
+
+  test("R7: two misses in a row lower the load", () => {
+    expect(after([1, ...three(5, 10)])(2)).toMatchObject({ target: 8, weightKg: 10 });
+    expect(after([1, ...three(5, 10)], [3, ...three(6, 10)])(2)).toMatchObject({ target: 8, weightKg: 8 });
+  });
+
+  test("R8: 14 days without a session take 10% off the reps", () => {
+    const row = after([1, ...three(12, 10)]);
+    expect(row(13)).toMatchObject({ target: 13, weightKg: 10 });
+    expect(row(14)).toMatchObject({ target: 10, weightKg: 10 });
+  });
+
+  test("the range it was logged under counts: a new range starts at its bottom", () => {
+    const row = after([1, ...three(12, 10)])(2, (docs) =>
+      docs.map((doc) => (doc.kind === "prescription" ? { ...doc, body: { ...doc.body, reps: [6, 20] } } : doc)),
+    );
+    expect(row).toMatchObject({ target: 6, weightKg: 10, range: [6, 20] });
+  });
+
+  test("without a live profile the load stays as logged", () => {
+    const row = after([1, ...three(15, 10)])(2, (docs) =>
+      docs.map((doc) => (doc.kind === "profile" ? { ...doc, deleted: true } : doc)),
+    );
+    expect(row).toMatchObject({ target: 15, weightKg: 10 });
+  });
 });
 
 test.each([

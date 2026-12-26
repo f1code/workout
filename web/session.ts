@@ -1,6 +1,6 @@
 import { cyclePosition as sumPosition, openSeconds, trainedMinutes as estimateTrained } from "../core/estimate.ts";
 import type { HistorySession, PickedExercise, PickedSession, PickInput } from "../core/picker.ts";
-import { type Exercise, LoggedSet, type Session, SessionMinutes } from "../core/schema.ts";
+import { type Exercise, LoggedSet, rangeOf, type Session, SessionMinutes } from "../core/schema.ts";
 import type { Change, StoredDoc } from "./store.ts";
 
 export type CycleDoc = Extract<StoredDoc, { kind: "cycle" }>;
@@ -77,11 +77,12 @@ export function pickInput(
       startedAt: body.startedAt,
       exercises: body.exercises
         .filter(({ exerciseId }) => ids.has(exerciseId))
-        .map((e) => ({ exerciseId: e.exerciseId, slot: e.slot, sets: loggedValues(e) })),
+        .map((e) => ({ exerciseId: e.exerciseId, slot: e.slot, sets: loggedSets(e), range: e.range })),
     }),
   );
+  const profile = live(docs).find((doc) => doc.kind === "profile")?.body ?? { equipment: [] };
   const cyclePosition = positionIn(docs, cycle.id);
-  return { cycle: { ...cycle.body, prescriptions }, library, history, cyclePosition, now, seed };
+  return { cycle: { ...cycle.body, prescriptions }, library, profile, history, cyclePosition, now, seed };
 }
 
 export const without = (exercises: PickedExercise[], removed: ReadonlySet<string>) =>
@@ -100,16 +101,20 @@ type Start = {
 /** Overwrites an unfinished session, unless it has logged sets. */
 export function sessionChange({ docs, cycleId, input, picked, removed, startedAt }: Start): SessionChange {
   const { cycle, cyclePosition, minutes, now, seed } = input;
-  const restSec = new Map(cycle.prescriptions.map((p) => [p.exerciseId, p.restSec]));
+  const prescriptions = new Map(cycle.prescriptions.map((p) => [p.exerciseId, p]));
   const body: Session = {
     startedAt,
     finishedAt: null,
     pick: { state: { cycleId, cyclePosition, minutes }, now, seed, pickerVersion: picked.pickerVersion },
-    exercises: without(picked.exercises, removed).map(({ estimatedSeconds, ...exercise }) => ({
-      ...exercise,
-      restSec: restSec.get(exercise.exerciseId)!,
-      log: Array<null>(exercise.sets).fill(null),
-    })),
+    exercises: without(picked.exercises, removed).map(({ estimatedSeconds, ...exercise }) => {
+      const prescription = prescriptions.get(exercise.exerciseId)!;
+      return {
+        ...exercise,
+        range: rangeOf(prescription),
+        restSec: prescription.restSec,
+        log: Array<null>(exercise.sets).fill(null),
+      };
+    }),
     removed: picked.exercises.map(({ exerciseId }) => exerciseId).filter((id) => removed.has(id)),
     trainedMinutes: null,
   };
@@ -119,11 +124,12 @@ export function sessionChange({ docs, cycleId, input, picked, removed, startedAt
 }
 
 export function doseText(
-  { sets, target }: Pick<PickedExercise, "sets" | "target">,
+  { sets, target, weightKg }: Pick<SessionExercise, "sets" | "target" | "weightKg">,
   { measure, perSide }: Pick<Exercise, "measure" | "perSide">,
 ): string {
   const unit = measure === "duration" ? "s" : target === 1 ? "rep" : "reps";
-  return `${sets} ${sets === 1 ? "set" : "sets"} of ${target} ${unit}${perSide ? ", each side" : ""}`;
+  const load = weightKg ? ` at ${weightKg} kg` : "";
+  return `${sets} ${sets === 1 ? "set" : "sets"} of ${target} ${unit}${load}${perSide ? ", each side" : ""}`;
 }
 
 export const loggedCount = (exercise: SessionExercise) => loggedSets(exercise).length;
@@ -169,9 +175,9 @@ export const textsOf = ({ weightKg, value }: LoggedSet): SetTexts => ({
   value: String(value),
 });
 
-export function prefill({ log, target }: Pick<SessionExercise, "log" | "target">, previous: Log, index: number): SetTexts {
-  const { weightKg = null } = log.findLast((set) => set !== null) ?? previous[index] ?? {};
-  return textsOf({ weightKg, value: target });
+export function prefill(row: Pick<SessionExercise, "log" | "target" | "weightKg">): SetTexts {
+  const { weightKg = null } = row.log.findLast((set) => set !== null) ?? row;
+  return textsOf({ weightKg, value: row.target });
 }
 
 /** An invalid field comes back undefined. */

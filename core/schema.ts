@@ -126,6 +126,8 @@ export const Prescription = z
   });
 export type Prescription = z.infer<typeof Prescription>;
 
+export const rangeOf = ({ reps, seconds }: Pick<Prescription, "reps" | "seconds">) => (reps ?? seconds)!;
+
 export const isMain = ({ slot }: Pick<Prescription, "slot">) => slot !== "warmup" && slot !== "cooldown";
 
 export const Phase = z.strictObject({
@@ -199,6 +201,12 @@ export const Session = z.strictObject({
         /** Planned count. */
         sets: Count,
         target: Count,
+        // Optional: sessions from before progression lack these three.
+        /** Load to lift; null = none, or the user enters it (PRD L15). */
+        weightKg: LoggedSet.shape.weightKg.optional(),
+        /** The one the sets are logged under. */
+        range: Range.optional(),
+        suggestHarder: z.boolean().optional(),
         restSec: z.int().nonnegative(),
         /** One entry per set row; null = not logged. */
         log: z.array(LoggedSet.nullable()).min(1),

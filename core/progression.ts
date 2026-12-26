@@ -1,4 +1,4 @@
-import type { Exercise, LoggedSet, Prescription, Profile } from "./schema.ts";
+import { type Exercise, type LoggedSet, type Prescription, type Profile, rangeOf } from "./schema.ts";
 
 const GAP_MS = 14 * 24 * 60 * 60 * 1000;
 const REPS_PAST_TOP = 5;
@@ -33,7 +33,7 @@ export type NextTarget = {
 
 /** PRD §6.10. The first rule that matches wins. */
 export function nextTarget({ exercise, prescription, equipment, history, now }: ProgressionInput): NextTarget {
-  const range = (prescription.reps ?? prescription.seconds)!;
+  const range = rangeOf(prescription);
   const [bottom, top] = range;
   const inRange = (value: number) => Math.min(Math.max(value, bottom), top);
   const next = (target: number, weightKg: number | null, suggest = false): NextTarget => ({
@@ -104,7 +104,7 @@ function atCountingLoad({ sets, range: [bottom] }: Exposure): { load: number | n
 }
 
 /** Empty unless exactly one item has loads: a profile edit can break what lint checked. */
-function loadsFor(exercise: Exercise, equipment: Profile["equipment"]): number[] {
+export function loadsFor(exercise: Exercise, equipment: Profile["equipment"]): number[] {
   const loaded = equipment.filter(({ name, loads }) => loads.length && exercise.equipment.includes(name));
   return loaded.length === 1 ? loaded[0]!.loads : [];
 }

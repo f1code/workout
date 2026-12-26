@@ -1,5 +1,6 @@
 import { estimateSeconds } from "../core/estimate.ts";
-import { phaseAt, targetOf } from "../core/picker.ts";
+import { phaseAt } from "../core/picker.ts";
+import { nextTarget } from "../core/progression.ts";
 import { isMain, type Prescription, SLOTS } from "../core/schema.ts";
 import type { SimulatedSession } from "./simulate.ts";
 
@@ -25,10 +26,16 @@ export function checkSession({ input, session }: SimulatedSession): Violation[] 
   const violations: Violation[] = [];
   const report = (rule: Rule, message: string) => violations.push({ rule, message });
 
-  const { cycle, library, history, minutes, now } = input;
+  const { cycle, library, profile, history, minutes, now } = input;
   const exercise = (id: string) => library.find((e) => e.id === id)!;
   const cost = (p: Prescription, sets: number, target: number) =>
     estimateSeconds(exercise(p.exerciseId), p, sets, target);
+  const minCost = (p: Prescription) => {
+    const { target } = nextTarget({
+      exercise: exercise(p.exerciseId), prescription: p, equipment: profile.equipment, history, now,
+    });
+    return cost(p, p.minSets, target);
+  };
   const { exercises, estimatedSeconds } = session;
   const phase = phaseAt(cycle, input.cyclePosition).name;
   const prescribed = new Map(
@@ -86,8 +93,7 @@ export function checkSession({ input, session }: SimulatedSession): Violation[] 
   if (!ordered || slots[0] !== "warmup" || slots.at(-1) !== "cooldown") report("slot-order", slots.join(", "));
 
   const anchorTimes = exercises.filter((e) => e.anchor).map((e) => e.estimatedSeconds);
-  const fits = (p: Prescription) => cost(p, p.minSets, targetOf(p)) <= mainTime;
-  if (!anchorTimes.length && allowedMain.some((p) => p.anchor && fits(p))) {
+  if (!anchorTimes.length && allowedMain.some((p) => p.anchor && minCost(p) <= mainTime)) {
     report("anchor-missing", "no anchor, though one fits");
   }
   const anchorTime = anchorTimes.reduce((a, b) => a + b, 0);
@@ -97,8 +103,7 @@ export function checkSession({ input, session }: SimulatedSession): Violation[] 
   const last = input.shown?.at(-1);
   if (last && exercises.every((e) => !isMain(e) || last.includes(e.exerciseId))) {
     const missed = allowedMain.find(
-      (p) =>
-        !last.includes(p.exerciseId) && cost(p, p.minSets, targetOf(p)) <= mainTime - (p.anchor ? 0 : anchorTime),
+      (p) => !last.includes(p.exerciseId) && minCost(p) <= mainTime - (p.anchor ? 0 : anchorTime),
     );
     if (missed) report("reshuffle", `no new main exercise, though ${missed.exerciseId} fits`);
   }

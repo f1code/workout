@@ -149,11 +149,13 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - At 320 px the last value may wrap.
 - Below the rows: Add a set, Remove set (quiet).
 
-**Collapsed exercise row.** Min height 56 px, 1 px `--line` below, name at 600, dose in `--muted` `--text-s`. The dose shows the target, not the range: "3 sets of 8 reps, each side", "3 sets of 30 s". In session setup the row ends in a quiet Remove button; a removed row keeps its place, name crossed out in `--muted`, button "Add back".
+**Collapsed exercise row.** Min height 56 px, 1 px `--line` below, name at 600, dose in `--muted` `--text-s`. The dose shows the target, not the range: "3 sets of 8 reps, each side", "3 sets of 30 s". With a target load: "3 sets of 8 reps at 12.5 kg, each side". In session setup the row ends in a quiet Remove button; a removed row keeps its place, name crossed out in `--muted`, button "Add back".
 
-**Exercise name.** Underlined = opens the how-to sheet: the setup row (name and dose are one button) and the open card's title, min height `--target`. A removed row keeps underline and line-through. A collapsed session row has no underline: its tap expands the row.
+**Exercise name.** Underlined = opens the how-to sheet: the setup row (name and dose are one button), the open card's title and its harder variant, min height `--target`. A removed row keeps underline and line-through. A collapsed session row has no underline: its tap expands the row.
 
-**Cues.** Open card only, under the dose: first three, separated by commas, `--text-m` `--ink`. No cue, no line.
+**Cues.** Open card only, under the dose and any harder variant: first three, separated by commas, `--text-m` `--ink`. No cue, no line.
+
+**Harder variant.** Open card only, between dose and cues, when progression suggests it: "Ready for a harder variant: Pull-up" at `--text-s`.
 
 **First time badge.** Session screen, collapsed rows only, until a finished session has logged the exercise. "First time" at `--text-s` 600 `--ink`, no border, no fill.
 

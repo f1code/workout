@@ -4,7 +4,7 @@ import windsurfCamp from "./fixtures/windsurf-camp.json" with { type: "json" };
 import {
   adjust, type HistorySession, pick, type PickedSession, PICKER_VERSION, type PickInput, swapCandidates,
 } from "./picker.ts";
-import { CycleFile, type Exercise, isMain, type Prescription, type Session } from "./schema.ts";
+import { CycleFile, type Exercise, isMain, type LoggedSet, type Prescription, type Session } from "./schema.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2027, 0, 1);
@@ -45,20 +45,20 @@ test.each([
   expect(pick({ ...base, cyclePosition: position }).phase).toBe(phase);
 });
 
-type Spec = Partial<Prescription> & Pick<Exercise, "id" | "pattern"> & Partial<Pick<Exercise, "favorite" | "ban">>;
+type Spec = Partial<Prescription> & Pick<Exercise, "id" | "pattern"> & Partial<Pick<Exercise, "favorite" | "ban" | "harderVariant">>;
 
 /** Default 15 min: budget 900 s, main time 600 s. Each exercise: 1 set of 155 s without rest, so 200 s with setup, unless its spec says otherwise. */
 function inputFrom(specs: Spec[], input: Partial<PickInput> = {}, slotWeights = {}): PickInput {
   const file = CycleFile.parse({
     profile: fixture.profile,
-    library: specs.map(({ id, pattern, favorite = false, ban = null }) => ({
+    library: specs.map(({ id, pattern, favorite = false, ban = null, harderVariant = null }) => ({
       ...fixture.library[0]!, id, name: id, pattern, measure: "duration", perSide: false, equipment: [],
-      favorite, ban,
+      favorite, ban, harderVariant,
     })),
     cycle: {
       ...fixture.cycle,
       phases: fixture.cycle.phases.map(({ name }) => ({ name, slotWeights })),
-      prescriptions: specs.map(({ id, pattern: _, favorite: _f, ban: _b, ...changes }) => ({
+      prescriptions: specs.map(({ id, pattern: _, favorite: _f, ban: _b, harderVariant: _h, ...changes }) => ({
         exerciseId: id, slot: "strength", focus: "goal", anchor: false, anchorByUser: false, priority: 3,
         phases: ["base"], sets: 1, minSets: 1, seconds: [155, 170], restSec: 0, source: "generated", replaces: null,
         ...changes,
@@ -73,7 +73,7 @@ const setsById = (session: Pick<PickedSession, "exercises">) => Object.fromEntri
 /** The default slot sets off no recovery guard. */
 const done = (
   exerciseId: string, daysAgo: number, sets = [75], slot: Prescription["slot"] = "accessory",
-): HistorySession => ({ startedAt: NOW - daysAgo * DAY, exercises: [{ exerciseId, slot, sets }] });
+): HistorySession => ({ startedAt: NOW - daysAgo * DAY, exercises: [{ exerciseId, slot, sets: sets.map((value) => ({ value, weightKg: null })) }] });
 
 describe("anchors", () => {
   const two: Spec[] = [
@@ -324,6 +324,57 @@ test("a small pool gives a shorter session and its true estimate; other phases s
   expect(session.estimatedSeconds).toBe(400);
 });
 
+describe("targets", () => {
+  const top: Spec[] = [{ id: "easy", pattern: "squat", harderVariant: "hard" }, { id: "hard", pattern: "squat" }];
+  const suggests = (change: (input: PickInput) => PickInput = (input) => input) => {
+    const input = inputFrom(top, { history: [done("easy", 2, [170])] });
+    const unprescribed = { ...input.cycle, prescriptions: input.cycle.prescriptions.filter((p) => p.exerciseId === "easy") };
+    return pick(change({ ...input, cycle: unprescribed })).exercises.find((e) => e.exerciseId === "easy")!.suggestHarder;
+  };
+
+  test("follow the log, and so do the estimates", () => {
+    const [exercise] = pickFrom([{ id: "a", pattern: "squat" }], { history: [done("a", 2, [160])] }).exercises;
+    expect(exercise).toMatchObject({ target: 168, weightKg: null, estimatedSeconds: 213 });
+  });
+
+  test("carry the load the equipment allows", () => {
+    const sets: LoggedSet[] = Array(3).fill({ value: 15, weightKg: 10 });
+    const history: HistorySession[] = [
+      { startedAt: NOW - 3 * DAY, exercises: [{ exerciseId: "goblet-squat", slot: "strength", sets }] },
+    ];
+    const only = { ...fixture.cycle, prescriptions: fixture.cycle.prescriptions.filter((p) => p.exerciseId === "goblet-squat") };
+    const squat = (input: Partial<PickInput>) => pick({ ...base, cycle: only, ...input }).exercises[0];
+    expect(squat({ history })).toMatchObject({ target: 8, weightKg: 12 });
+    expect(squat({ history, profile: { equipment: [] } })).toMatchObject({ target: 15, weightKg: 10 });
+    expect(squat({})).toMatchObject({ target: 8, weightKg: null });
+  });
+
+  test("suggest a harder variant only if unbanned, in the library and nowhere in the cycle", () => {
+    const ban = { reason: null, date: "2026-12-01" };
+    expect(suggests()).toBe(true);
+    expect(suggests((input) => ({ ...input, history: [done("easy", 2, [160])] }))).toBe(false);
+    expect(suggests((input) => ({ ...input, library: input.library.map((e) => (e.id === "hard" ? { ...e, ban } : e)) }))).toBe(false);
+    expect(suggests((input) => ({ ...input, library: input.library.filter((e) => e.id !== "hard") }))).toBe(false);
+    const later = inputFrom(top.map((s) => (s.id === "hard" ? { ...s, phases: ["peak"] } : s))).cycle;
+    expect(suggests((input) => ({ ...input, cycle: later }))).toBe(false);
+  });
+});
+
+test("warmups and cooldowns gain sets only while the session fills under 85%", () => {
+  // 3 sets pass each reserve. Warmup: 1 set 95 s, 3 sets 195 s, reserve 180 s. Cooldown: 85 s, 165 s, 120 s.
+  const session = (main: number) =>
+    setsById(pickFrom([
+      { id: "warm", pattern: "squat", slot: "warmup", sets: 3, seconds: [50, 50] },
+      { id: "main", pattern: "squat", seconds: [main, main] },
+      { id: "cool", pattern: "squat", slot: "cooldown", sets: 3, seconds: [40, 40] },
+    ].map((s) => ({ ...s, minSets: 1 }) as Spec)));
+  // 95 + 85 + 45 + 540 = 765 s: 85% of 900 s.
+  expect(session(540)).toEqual({ warm: 1, main: 1, cool: 1 });
+  // Of 136 s left the warmup takes 100: too little for a 40 s cooldown set.
+  expect(session(539)).toEqual({ warm: 3, main: 1, cool: 1 });
+  expect(session(450)).toEqual({ warm: 3, main: 1, cool: 3 });
+});
+
 describe("reshuffle", () => {
   const seconds: [number, number] = [555, 555];
   const pair = (changes: Partial<Spec> = {}): Spec[] => [
@@ -425,7 +476,7 @@ describe("swap", () => {
       candidates([...specs.slice(0, 2), { id: "new", pattern: "squat", sets: 3 }], [], { minutes });
     // 510 s at 3 sets, 200 s at 1, beside 200 s of the other exercise.
     expect(dose(12)).toEqual([
-      { exerciseId: "new", slot: "strength", anchor: false, sets: 3, target: 155, estimatedSeconds: 510 },
+      { exerciseId: "new", slot: "strength", anchor: false, sets: 3, target: 155, weightKg: null, suggestHarder: false, estimatedSeconds: 510 },
     ]);
     expect(dose(11)).toMatchObject([{ sets: 1, estimatedSeconds: 200 }]);
     expect(dose(1)).toMatchObject([{ sets: 1, estimatedSeconds: 200 }]);
@@ -442,7 +493,7 @@ type Row = Session["exercises"][number];
 
 /** `logged` sets at target, then open ones up to `sets`. */
 const toRow = (
-  { exerciseId, slot, anchor, sets, target }: Omit<PickedSession["exercises"][number], "estimatedSeconds">,
+  { exerciseId, slot, anchor, sets, target }: Pick<PickedSession["exercises"][number], "exerciseId" | "slot" | "anchor" | "sets" | "target">,
   restSec: number,
   logged = 0,
 ): Row => ({
@@ -637,6 +688,21 @@ describe("adjust", () => {
       ];
       expect(setsById(adjusted(from, { begun: [1, 2], open: [0, 1] }, 60))).toEqual({ begun: 2, open: 3 });
     });
+  });
+
+  test("rows keep their target, load and suggestion; a row from before has neither", () => {
+    const input = inputFrom([{ id: "a", pattern: "squat" }, { id: "b", pattern: "hinge" }, { id: "c", pattern: "carry" }], {
+      history: [done("a", 2, [160]), done("b", 2, [160])], minutes: 30,
+    });
+    const row = (exerciseId: string, logged: number): Row =>
+      toRow({ exerciseId, slot: "strength", anchor: false, sets: 1, target: 9 }, 0, logged);
+    const kept = { weightKg: 12.5, suggestHarder: true };
+    const { exercises } = adjust(input, [{ ...row("a", 1), ...kept }, { ...row("b", 0), ...kept }, row("c", 0)], []);
+    expect(exercises).toMatchObject([
+      { exerciseId: "a", target: 9, ...kept },
+      { exerciseId: "b", target: 9, ...kept },
+      { exerciseId: "c", target: 9, weightKg: null, suggestHarder: false },
+    ]);
   });
 
   test("a banned exercise leaves unless logged or a cooldown", () => {
