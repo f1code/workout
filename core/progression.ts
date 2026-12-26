@@ -42,8 +42,7 @@ export function nextTarget({ exercise, prescription, equipment, history, now }: 
     suggestHarder: suggest && exercise.harderVariant !== null,
   });
 
-  const exposures = exposuresOf(exercise.id, history, range);
-  const [last, previous] = exposures;
+  const [last, previous] = exposuresOf(exercise.id, history, range);
   if (!last) return next(bottom, null);
   const afterGap = hasGap(history, last.startedAt, now);
 
