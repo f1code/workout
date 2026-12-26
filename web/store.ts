@@ -62,9 +62,10 @@ export function readAll(db: IDBDatabase): Promise<StoredDoc[]> {
   return result(db.transaction("docs").objectStore("docs").getAll());
 }
 
-export async function put(db: IDBDatabase, change: Change, updatedAt = Date.now()): Promise<StoredDoc> {
+export async function put(db: IDBDatabase, change: Change, updatedAt?: number): Promise<StoredDoc> {
   const tx = db.transaction("docs", "readwrite");
-  const stored = write(tx, { ...change, updatedAt, deleted: false } as Doc);
+  const replaced: StoredDoc | undefined = await result(tx.objectStore("docs").get(change.id));
+  const stored = write(tx, { ...change, updatedAt: updatedAt ?? stamp(replaced), deleted: false } as Doc);
   await committed(tx);
   return stored;
 }
@@ -73,7 +74,7 @@ export async function remove(db: IDBDatabase, id: string): Promise<void> {
   const tx = db.transaction("docs", "readwrite");
   const doc: StoredDoc | undefined = await result(tx.objectStore("docs").get(id));
   if (!doc) return;
-  write(tx, { ...doc, updatedAt: Date.now(), deleted: true });
+  write(tx, { ...doc, updatedAt: stamp(doc), deleted: true });
   return committed(tx);
 }
 
@@ -100,13 +101,17 @@ export async function importDocs(db: IDBDatabase, docs: Change[] | Doc[]): Promi
   return stored;
 }
 
-/** Docs, running timer and stored user. */
+/** Docs, running timer, sync cursor and stored user. */
 export async function erase(db: IDBDatabase): Promise<void> {
+  // First: a sync in another tab stores nothing once the user is gone.
+  localStorage.clear();
   const tx = db.transaction("docs", "readwrite");
   tx.objectStore("docs").clear();
   await committed(tx);
-  localStorage.clear();
 }
+
+/** Later than the replaced doc even when another device's clock ran ahead: the later time wins. */
+const stamp = (replaced: StoredDoc | undefined) => Math.max(Date.now(), (replaced?.updatedAt ?? 0) + 1);
 
 function write(tx: IDBTransaction, doc: Doc): StoredDoc {
   const stored = { ...doc, unsent: true };
@@ -114,14 +119,14 @@ function write(tx: IDBTransaction, doc: Doc): StoredDoc {
   return stored;
 }
 
-function result<T>(request: IDBRequest<T>): Promise<T> {
+export function result<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
 
-function committed(tx: IDBTransaction): Promise<void> {
+export function committed(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error);

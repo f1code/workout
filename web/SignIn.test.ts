@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
-import { explain, Gate } from "./SignIn.tsx";
+import { explain } from "./account.ts";
+import { Gate } from "./SignIn.tsx";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -15,7 +16,7 @@ test("the gate opens on sign-in, on the app for a stored user, on enrollment for
   const signIn = firstScreen("/", null);
   expect(signIn).toContain("Sign in with your passkey.");
   expect(signIn).not.toContain("<input");
-  expect(firstScreen("/", "ann")).toContain("No cycle yet");
+  expect(firstScreen("/", "ann")).toContain("Getting your data");
   expect(firstScreen("/enroll", "ann")).toContain("Create passkey");
 });
 

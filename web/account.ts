@@ -36,3 +36,14 @@ export async function signOut(db: IDBDatabase): Promise<void> {
   if (!ok && status !== 401) throw new Error(`server answered ${status}`);
   await erase(db);
 }
+
+/** `action` completes "Could not …". `unused`: the user cancelled, or the device holds no passkey. The browser reports both alike. */
+export function explain(error: unknown, action: string, unused?: string): string {
+  const { name, message, status } = error as Error & { status?: number };
+  // fetch rejects with a TypeError; the passkey library wraps its own in another class.
+  if (error instanceof TypeError) return "No connection. Connect to the internet and try again.";
+  if (unused && name === "NotAllowedError") return unused;
+  if (status === 401) return "The server does not know this passkey. Ask for a new enrollment link.";
+  if (status === 410) return "This link was used, was replaced or has expired. Ask for a new link.";
+  return `Could not ${action}. Try again. (${message})`;
+}
