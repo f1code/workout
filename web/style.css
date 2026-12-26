@@ -66,8 +66,6 @@ h2 { font-size: var(--text-l); font-weight: 700; line-height: 1.25; letter-spaci
   font: 600 var(--text-m)/1 var(--font); color: var(--ink);
   background: transparent; border: var(--stroke) solid var(--ink); border-radius: var(--radius-control);
   cursor: pointer; transition: transform var(--fast);
-  /* A hold on Finish must not select its text. Safari needs the prefix. */
-  -webkit-user-select: none; user-select: none;
 }
 a.btn { display: grid; place-items: center; text-align: center; text-decoration: none; }
 .btn:active { transform: scale(0.97); }

@@ -125,8 +125,6 @@ export function doseText(
 
 export const loggedCount = (exercise: SessionExercise) => loggedSets(exercise).length;
 
-export const loggedTotal = ({ exercises }: Session) => exercises.reduce((sum, e) => sum + loggedCount(e), 0);
-
 export const openCount = (exercise: SessionExercise) => exercise.log.length - loggedCount(exercise);
 
 /** Whole minutes for the open sets, at least 1. Undefined without open sets. */
