@@ -29,26 +29,40 @@ export const MEASURES = ["weight_reps", "reps", "duration"] as const;
 
 export const PHASES = ["base", "build", "peak"] as const;
 
-const Text = z.string().trim().min(1);
+export const Text = z.string().trim().min(1);
 const Id = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "must be kebab-case");
 const Count = z.int().positive();
+
+const unique =
+  <K extends string>(key: K, what: string) =>
+  (items: Record<K, string>[], ctx: z.RefinementCtx) => {
+    const seen = new Set<string>();
+    items.forEach((item, i) => {
+      const value = item[key];
+      if (seen.has(value)) ctx.addIssue({ code: "custom", path: [i, key], message: `duplicate ${what} "${value}"` });
+      seen.add(value);
+    });
+  };
+
 const Range = z
   .tuple([Count, Count])
   .refine(([lo, hi]) => lo <= hi, "low end exceeds high end");
 
 export const Profile = z.strictObject({
-  equipment: z.array(
-    z.strictObject({
-      name: Text,
-      note: z.string().nullable(),
-      loads: z
-        .array(z.number().positive())
-        .refine(
-          (loads) => loads.every((kg, i) => i === 0 || kg > loads[i - 1]!),
-          "loads must ascend",
-        ),
-    }),
-  ),
+  equipment: z
+    .array(
+      z.strictObject({
+        name: Text,
+        note: z.string().nullable(),
+        loads: z
+          .array(z.number().positive())
+          .refine(
+            (loads) => loads.every((kg, i) => i === 0 || kg > loads[i - 1]!),
+            "loads must ascend",
+          ),
+      }),
+    )
+    .superRefine(unique("name", "equipment name")),
   experience: z.enum(["beginner", "intermediate", "advanced"]),
   age: Count,
   limitations: z.string(),
@@ -83,13 +97,7 @@ export const Exercise = z.strictObject({
 });
 export type Exercise = z.infer<typeof Exercise>;
 
-export const Library = z.array(Exercise).superRefine((library, ctx) => {
-  const seen = new Set<string>();
-  library.forEach(({ id }, i) => {
-    if (seen.has(id)) ctx.addIssue({ code: "custom", path: [i, "id"], message: `duplicate exercise id "${id}"` });
-    seen.add(id);
-  });
-});
+export const Library = z.array(Exercise).superRefine(unique("id", "exercise id"));
 
 export const Prescription = z
   .strictObject({

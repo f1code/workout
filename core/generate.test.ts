@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
+import { fakeModel } from "./fixtures/model.ts";
 import { asNew, proposalOf } from "./fixtures/proposal.ts";
 import windsurfCamp from "./fixtures/windsurf-camp.json" with { type: "json" };
 import { buildPrompt, generate, GenerateInput, type Proposal, proposalJsonSchema, toCycleFile } from "./generate.ts";
+import { profileJsonSchema } from "./profile.ts";
 import { CycleFile } from "./schema.ts";
 
 const fixture = CycleFile.parse(windsurfCamp);
@@ -17,17 +19,10 @@ function broken(change: (proposal: Proposal) => void) {
   return proposal;
 }
 
-/** Answers in turn; the last answer repeats. */
-function fakeModel(...answers: unknown[]) {
-  const prompts: string[] = [];
-  const ask = async (prompt: string) => {
-    prompts.push(prompt);
-    return answers[Math.min(prompts.length, answers.length) - 1];
-  };
-  return { prompts, ask };
-}
-
-test("the JSON Schema uses only keywords the Messages API supports", () => {
+test.each([
+  ["proposal", proposalJsonSchema],
+  ["profile", profileJsonSchema],
+])("the %s JSON Schema uses only keywords the Messages API supports", (_name, jsonSchema) => {
   const allowed = new Set(["type", "properties", "required", "additionalProperties", "items", "enum", "const", "anyOf", "pattern", "minItems"]);
   const visit = (schema: any) => {
     for (const key of Object.keys(schema)) expect(allowed).toContain(key);
@@ -38,7 +33,7 @@ test("the JSON Schema uses only keywords the Messages API supports", () => {
     schema.anyOf?.forEach(visit);
     if (schema.items) visit(schema.items);
   };
-  visit(proposalJsonSchema());
+  visit(jsonSchema());
 });
 
 test("the prompt carries goal, minutes, equipment, library, favorites and bans with reasons", () => {
@@ -91,7 +86,7 @@ describe("generate", () => {
     expect(result).toEqual({ findings: expect.arrayContaining([expect.stringContaining("duplicate-name")]) });
   });
 
-  test("a retry carries the findings and the rejected proposal", async () => {
+  test("a retry carries the findings and the rejected answer", async () => {
     const bad = broken((p) => { p.prescriptions[0]!.restSec = 301; });
     const { ask, prompts } = fakeModel(bad, good);
     expect(await generate(input, ask)).toEqual({ file: fixture });
