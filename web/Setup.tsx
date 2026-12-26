@@ -61,8 +61,8 @@ export function Setup({ docs, cycle, saveError, onStart }: SetupProps) {
   const nothingNew =
     picked && lastShown && minutes === reshuffledAt && mainIds(picked.exercises).every((id) => lastShown.includes(id));
   const estimate = kept.length ? `About ${Math.round(seconds / 60)} min` : "No exercises in this session";
-  const plain = kept.length ? estimate : `${estimate}.`;
-  const status = nothingNew ? `${estimate}. Reshuffle found no other main exercise.` : plain;
+  const ending = nothingNew ? ". Reshuffle found no other main exercise." : kept.length ? "" : ".";
+  const status = estimate + ending;
 
   const exerciseOf = (id: string) => library.find((e) => e.id === id)!;
   const candidatesFor = (id: string) => swapCandidates(input!, kept, id, [...removed, ...swaps.keys()]);
