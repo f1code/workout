@@ -11,12 +11,12 @@ import {
   hasLoggedSets,
   libraryOf,
   liveCycle,
-  loggedCount,
+  loggedTotal,
   positionIn,
   type SessionChange,
   unfinishedSession,
 } from "./session.ts";
-import { type CycleBody, importDocs, put, readAll, type StoredDoc } from "./store.ts";
+import { type CycleBody, importDocs, put, readAll, remove, type StoredDoc } from "./store.ts";
 import {
   applyStep,
   beepsAt,
@@ -42,7 +42,7 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
   const [docs, setDocs] = useState(initialDocs);
   const [screen, setScreen] = useState<Screen>("home");
   const [saveError, setSaveError] = useState<string>();
-  // Here, not in the session screen: the user can go back and resume during the save.
+  // Also set during a discard. Here, not in the session screen: the user can go back and resume during the save.
   const [finishing, setFinishing] = useState(false);
   const cycle = liveCycle(docs);
   const session = unfinishedSession(docs);
@@ -179,6 +179,31 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
     if (lastShown.current === "session") history.back();
   }
 
+  async function discardSession() {
+    if (finishing) return;
+    const { id, body } = session!;
+    const logged = loggedTotal(body);
+    const loss = logged ? `${logged} logged ${logged === 1 ? "set" : "sets"} will not count.` : "No sets logged.";
+    if (!confirm(`Discard session? ${loss}`)) return;
+    // A second failure must show, and be announced, again.
+    setSaveError(undefined);
+    setFinishing(true);
+    try {
+      await remove(db, id);
+    } catch (error) {
+      setSaveError((error as Error).message);
+      return;
+    } finally {
+      setFinishing(false);
+    }
+    setDocs((docs) => docs.filter((doc) => doc.id !== id));
+    changeTimer(undefined);
+    // The button that held focus is gone.
+    document.querySelector("h1")!.focus();
+    // The user may have resumed during the delete.
+    if (lastShown.current === "session") history.back();
+  }
+
   if (!cycle) return <NoCycle db={db} onImported={setDocs} />;
   if (screen === "setup") return <Setup docs={docs} cycle={cycle} saveError={saveError} onStart={start} />;
   if (screen === "session" && run) {
@@ -206,12 +231,18 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
       <button className="btn btn-primary" onClick={() => open(resumable ? "session" : "setup")}>
         {resumable ? "Resume workout" : "Start workout"}
       </button>
+      {resumable && (
+        <button className="btn btn-quiet" onClick={discardSession}>
+          Discard session
+        </button>
+      )}
     </Home>
   );
 }
 
-function ResumeBanner({ session: { exercises, startedAt } }: { session: Session }) {
-  const logged = exercises.reduce((sum, e) => sum + loggedCount(e), 0);
+function ResumeBanner({ session }: { session: Session }) {
+  const { exercises, startedAt } = session;
+  const logged = loggedTotal(session);
   const sets = exercises.reduce((sum, e) => sum + e.log.length, 0);
   const started = new Date(startedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   return (
@@ -226,7 +257,6 @@ function ResumeBanner({ session: { exercises, startedAt } }: { session: Session 
 
 type HomeProps = { db: IDBDatabase; cycle: CycleBody; position: number; children: ReactNode };
 
-/** `children`: save error, resume banner and primary button. */
 function Home({ db, cycle, position, children }: HomeProps) {
   return (
     <main>

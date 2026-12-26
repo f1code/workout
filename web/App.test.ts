@@ -48,8 +48,10 @@ test("home resumes a session with a logged set", () => {
   const html = renderHome([set, null]);
   expect(html).toContain("Resume workout");
   expect(html).toContain("1 of 2 sets logged, started ");
+  expect(html).toContain("Discard session");
   expect(renderHome([null, null])).toContain("Start workout");
   expect(renderHome([null, null])).not.toContain("Session in progress");
+  expect(renderHome([null, null])).not.toContain("Discard session");
 });
 
 test("home resumes a session with a running timer", () => {
