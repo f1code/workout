@@ -33,6 +33,13 @@ test("put stamps updatedAt and marks the doc unsent", async () => {
   ]);
 });
 
+test("an edit is later than the doc it replaces, even one from a clock set ahead", async () => {
+  await put(db, change, 9000);
+  expect((await put(db, change)).updatedAt).toBe(9001);
+  await remove(db, "profile");
+  expect(await readAll(db)).toMatchObject([{ updatedAt: 9002, deleted: true }]);
+});
+
 test("put keeps a given updatedAt", async () => {
   await put(db, change, 5);
   expect(await readAll(db)).toEqual([{ ...change, updatedAt: 5, deleted: false, unsent: true }]);

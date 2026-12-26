@@ -67,6 +67,19 @@ test.each([204, 401])("sign out erases after a %i", async (status) => {
   expect(items.size).toBe(0);
 });
 
+test("erase drops the user before the docs: a sync in another tab must see it gone", async () => {
+  await signInAs(db, "ann");
+  const user: (string | undefined)[] = [];
+  const transaction = db.transaction.bind(db);
+  vi.spyOn(db, "transaction").mockImplementation((...args) => {
+    user.push(items.get("user"));
+    return transaction(...args);
+  });
+  answer(204);
+  await signOut(db);
+  expect(user).toEqual([undefined]);
+});
+
 test("a failed sign out erases nothing", async () => {
   await signInAs(db, "ann");
   await train();

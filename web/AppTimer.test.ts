@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import type { Session } from "../core/schema.ts";
 import { App } from "./App.tsx";
-import { openDb, readAll, type StoredDoc } from "./store.ts";
+import { Gate } from "./SignIn.tsx";
+import { type Doc, openDb, put, readAll, type StoredDoc } from "./store.ts";
 import { parse } from "./transfer.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -28,24 +30,38 @@ const storedRest = (endsAt: number) =>
   vi.waitFor(() => expect(stored()).toEqual({ startedAt: NOW, timer: { kind: "rest", endsAt } }));
 const diskFull = () => vi.waitFor(() => expect(document.body.textContent).toContain("disk full"));
 
-async function openSession() {
-  vi.spyOn(Date, "now").mockReturnValue(NOW);
+function campDocs() {
   const parsed = parse(windsurfCamp);
   if ("problems" in parsed) throw new Error(JSON.stringify(parsed.problems));
-  const cycleId = parsed.docs.find(({ kind }) => kind === "cycle")!.id;
-  const set = { value: 5, weightKg: null };
-  const body: Session = {
-    startedAt: NOW,
-    finishedAt: null,
-    pick: { state: { cycleId, cyclePosition: 0, minutes: 30 }, now: NOW, seed: 1, pickerVersion: 1 },
-    exercises: [
-      // Four sets: the card collapses once all are logged.
-      { exerciseId: "pull-up", slot: "strength", anchor: true, sets: 4, target: 8, restSec: 60, log: [set, null, null, null] },
-    ],
-    removed: [],
-    trainedMinutes: null,
-  };
-  const docs = [...parsed.docs, { id: `session:${crypto.randomUUID()}`, kind: "session", body }];
+  return parsed.docs;
+}
+
+const runningSession = (cycleId: string): Session => ({
+  startedAt: NOW,
+  finishedAt: null,
+  pick: { state: { cycleId, cyclePosition: 0, minutes: 30 }, now: NOW, seed: 1, pickerVersion: 1 },
+  exercises: [
+    {
+      exerciseId: "pull-up",
+      slot: "strength",
+      anchor: true,
+      // Four: the card collapses once all are logged.
+      sets: 4,
+      target: 8,
+      restSec: 60,
+      log: [{ value: 5, weightKg: null }, null, null, null],
+    },
+  ],
+  removed: [],
+  trainedMinutes: null,
+});
+
+async function openSession() {
+  vi.spyOn(Date, "now").mockReturnValue(NOW);
+  const camp = campDocs();
+  const cycleId = camp.find(({ kind }) => kind === "cycle")!.id;
+  const body = runningSession(cycleId);
+  const docs = [...camp, { id: `session:${crypto.randomUUID()}`, kind: "session", body }];
   const initialDocs = docs.map((doc) => ({ updatedAt: NOW, deleted: false, unsent: true, ...doc }) as StoredDoc);
   const db = await openDb();
   root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -168,4 +184,219 @@ test("a resume during the delete takes the history entry back", async () => {
   });
   await vi.waitFor(() => expect(button("Start workout")).toBeDefined());
   expect(back).toHaveBeenCalledOnce();
+});
+
+type Reply = { docs: Doc[]; cursor: number };
+
+/** The server's answers from here on. Null: offline. Returns the kinds of each push, and null for each pull. */
+function serve(pull: () => Reply | null, pushStatus = 204) {
+  const requests: (string[] | null)[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    requests.push(init?.body ? JSON.parse(init.body as string).docs.map(({ kind }: Doc) => kind) : null);
+    const reply = pull();
+    if (!reply) throw new TypeError("Failed to fetch");
+    if (init?.method === "DELETE") return new Response(null, { status: 500 });
+    return init?.method === "POST" ? new Response(null, { status: pushStatus }) : Response.json(reply);
+  });
+  return requests;
+}
+
+const online = () => act(async () => void dispatchEvent(new Event("online")));
+const shows = (text: string) => vi.waitFor(() => expect(document.body.textContent).toContain(text));
+
+/** Later than every doc `openSession` holds. */
+function newerCycle(): Doc {
+  const cycle = campDocs().find((doc) => doc.kind === "cycle")!;
+  return { ...cycle, body: { ...cycle.body, goal: "Climb 6b" }, updatedAt: NOW + 1, deleted: false } as Doc;
+}
+
+test("a pull keeps the running session from memory, ahead of the database", async () => {
+  const db = await openSession();
+  // The refresh reads the library from the database.
+  for (const doc of campDocs()) await put(db, doc, NOW);
+  // Another tab started this one.
+  const other = (await readAll(db)).find((doc) => doc.kind === "session")!;
+  await put(db, { ...other, id: `session:${crypto.randomUUID()}`, body: { ...other.body, startedAt: NOW + 1 } } as Doc);
+  localStorage.setItem("user", "ann");
+  serve(() => ({ docs: [newerCycle()], cursor: 1 }));
+  failNextSave(db);
+  await check(2);
+  await diskFull();
+  await online();
+  await act(() => vi.waitFor(() => expect(localStorage.getItem("cursor")).toBe("1")));
+  await goHome();
+  await shows("Climb 6b");
+  expect(document.body.textContent).toContain("2 of 4 sets logged");
+});
+
+test("a newer cycle pulled during setup replaces the pick", async () => {
+  await openHomeWithRest();
+  answerConfirm(true);
+  await tap(button("Discard session"));
+  await vi.waitFor(() => expect(button("Start workout")).toBeDefined());
+  await tap(button("Start workout"));
+  expect(button("Start").disabled).toBe(false);
+  localStorage.setItem("user", "ann");
+  // Without prescriptions: its pick is empty.
+  serve(() => ({ docs: [newerCycle()], cursor: 1 }));
+  await online();
+  await vi.waitFor(() => expect(button("Start (no exercises)")).toBeDefined());
+  expect(document.activeElement).toBe(document.querySelector("h1"));
+});
+
+test("a finished session goes to the server at once", async () => {
+  await openHomeWithRest();
+  await tap(button("Resume workout"));
+  localStorage.setItem("user", "ann");
+  const requests = serve(() => ({ docs: [], cursor: 0 }));
+  answerConfirm(true);
+  await tap(button("Finish"));
+  await act(() => vi.waitFor(() => expect(requests.flat()).toContain("session")));
+});
+
+test("a return to the front pulls", async () => {
+  await openSession();
+  localStorage.setItem("user", "ann");
+  const requests = serve(() => ({ docs: [], cursor: 0 }));
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  await act(() => vi.waitFor(() => expect(requests[0]).toBeNull()));
+});
+
+test("home names a sync problem that waiting does not fix, and stays silent offline", async () => {
+  await openSession();
+  await goHome();
+  localStorage.setItem("user", "ann");
+  serve(() => null);
+  await online();
+  expect(document.querySelector("[role=alert]")).toBeNull();
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 401 }));
+  await online();
+  await shows("Your sign-in session has ended");
+  expect(button("Reload")).toBeDefined();
+});
+
+test("home names a failure that is neither the connection nor the server's", async () => {
+  const db = await openSession();
+  await goHome();
+  localStorage.setItem("user", "ann");
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
+  await online();
+  expect(document.querySelector("[role=alert]")).toBeNull();
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 403 }));
+  await online();
+  await shows("Could not sync. Reload and try again. (server answered 403)");
+  serve(() => ({ docs: [], cursor: 0 }));
+  failNextSave(db);
+  await online();
+  await shows("Could not sync. Reload and try again. (disk full)");
+});
+
+async function openStored(...docs: Doc[]) {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  localStorage.setItem("user", "ann");
+  const db = await openDb();
+  for (const doc of docs) await put(db, doc);
+  const initialDocs = await readAll(db);
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => root!.render(createElement(App, { db, initialDocs })));
+  return db;
+}
+
+test("import waits for the first pull", async () => {
+  serve(() => null);
+  await openStored();
+  await shows("No connection.");
+  expect(button("Import a file")).toBeUndefined();
+  expect(button("Sign out")).toBeDefined();
+  serve(() => ({ docs: [{ ...newerCycle(), kind: "plan" } as unknown as Doc], cursor: 1 }));
+  await tap(button("Try again"));
+  await shows("cannot read some of your data");
+  expect(button("Import a file")).toBeUndefined();
+  const requests = serve(() => ({ docs: [], cursor: 0 }));
+  await online();
+  await vi.waitFor(() => expect(button("Import a file")).toBeDefined());
+  expect(document.activeElement).toBe(document.querySelector("h1"));
+  await tap(button("Load the example cycle"));
+  await act(() => vi.waitFor(() => expect(requests.flat()).toContain("cycle")));
+});
+
+test("after a first pull, unreadable docs hide import and an ended sign-in session is named", async () => {
+  localStorage.setItem("cursor", "0");
+  serve(() => ({ docs: [{ ...newerCycle(), kind: "plan" } as unknown as Doc], cursor: 1 }));
+  await openStored();
+  await shows("cannot read some of your data");
+  expect(button("Import a file")).toBeUndefined();
+  serve(() => ({ docs: [], cursor: 1 }));
+  await online();
+  await vi.waitFor(() => expect(button("Import a file")).toBeDefined());
+  expect(document.querySelector("[role=alert]")).toBeNull();
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 401 }));
+  await online();
+  await shows("Your sign-in session has ended");
+});
+
+test("sign out stops when its sync brings another screen", async () => {
+  serve(() => null);
+  const db = await openStored();
+  await shows("No connection.");
+  const confirm = answerConfirm(true);
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const requests: (string | undefined)[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    requests.push(init?.method);
+    await held;
+    return Response.json({ docs: [newerCycle()], cursor: 1 });
+  });
+  await tap(button("Sign out"));
+  expect(button("Sign out (please wait)")).toBeDefined();
+  // As in a browser: act would hold back the new screen while the sign-out goes on.
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+  release();
+  await vi.waitFor(() => expect(button("Start workout")).toBeDefined());
+  // Time for the sign-out to ask.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  expect(confirm).not.toHaveBeenCalled();
+  expect(requests).not.toContain("DELETE");
+  expect(await readAll(db)).toHaveLength(1);
+});
+
+test("the sign-out dialog names what the server does not have", async () => {
+  serve(() => ({ docs: [], cursor: 0 }));
+  const cycle = newerCycle();
+  const db = await openStored(cycle);
+  const confirm = answerConfirm(false);
+  const signOut = async () => {
+    confirm.mockClear();
+    await tap(button("Sign out"));
+    await act(() => vi.waitFor(() => expect(confirm).toHaveBeenCalled()));
+    return (confirm.mock.calls as unknown[][])[0]![0];
+  };
+  const asked = "Sign out? This deletes all workout data on this device.";
+  expect(await signOut(), "the sync before the dialog sent it").toBe(asked);
+
+  await put(db, cycle);
+  serve(() => ({ docs: [], cursor: 0 }), 413);
+  expect(await signOut()).toBe(`${asked} 1 change is not on the server and will be lost.`);
+
+  await put(db, { id: `session:${crypto.randomUUID()}`, kind: "session", body: runningSession(cycle.id) });
+  serve(() => null);
+  expect(await signOut()).toBe(
+    `${asked} 1 change is not on the server and will be lost. The session in progress will be lost.`,
+  );
+});
+
+test("the app reloads when another tab signs out or changes the user", async () => {
+  serve(() => null);
+  localStorage.setItem("user", "ann");
+  const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  const db = await openDb();
+  await act(async () => root!.render(createElement(Gate, { db, initialDocs: [] })));
+  const change = (key: string | null) => dispatchEvent(new StorageEvent("storage", { key }));
+  change("timer");
+  expect(reload).not.toHaveBeenCalled();
+  change("user");
+  change(null);
+  expect(reload).toHaveBeenCalledTimes(2);
 });

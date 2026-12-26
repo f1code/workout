@@ -168,7 +168,11 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 
 **Enrollment screen.** Opened by the owner's link. Title "Set up sign-in", one line on what a passkey does, primary "Create passkey". Then "Passkey saved": a line sends phone users to the installed app, and "Continue here" (secondary) opens the app in this browser. Errors as on sign-in.
 
-**Sign out.** Quiet, last on Home and on "No cycle yet". The browser's own confirm asks first: "Sign out? This deletes all workout data on this device." A failure shows under the button: without a connection it says nothing was deleted; any other adds Reload.
+**First pull.** Title "Getting your data", in place of "No cycle yet" until the server's data is here. No import. Without a connection: "No connection. Connect to the internet and try again." and primary "Try again". Errors as on sign-in.
+
+**Sync problem.** One line on Home above the buttons, on "No cycle yet" above Sign out, plain text with `role="alert"`, no `--danger`. Only when waiting does not help: the server refused changes, the sign-in session ended (adds Reload), this version cannot read some data, or an unexpected error such as a full disk (adds Reload). Offline shows nothing.
+
+**Sign out.** Quiet, last on Home, on "Getting your data" and on "No cycle yet". The app syncs, label "Sign out (please wait)", then the browser's own confirm asks: "Sign out? This deletes all workout data on this device." It adds "2 changes are not on the server and will be lost." and "The session in progress will be lost." when true. A failure shows under the button: without a connection it says nothing was deleted; any other adds Reload.
 
 **Resume banner.** Home, above "Resume workout", while a session is unfinished and has a logged set or a running timer. "Session in progress" at 600, below it "5 of 14 sets logged, started 18:05" in `--muted` `--text-s`. No card, no fill. While it shows, Discard session (quiet) sits between "Resume workout" and Export data. Its dialog: "Discard session? 5 logged sets will not count.", or "Discard session? No sets logged."
 

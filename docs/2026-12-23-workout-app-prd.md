@@ -53,7 +53,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 - A4 M Onboarding notices: stop on pain; app gives no medical advice; profile and goal go to an AI service to build the cycle.
 - A5 S Editing equipment or limitations on the profile screen offers a revision (§6.14). Additions through E4 or N11 skip the offer.
 - A6 M Equipment: user writes it in own words. AI turns it into a list of items, each with an optional note ("hangs only") and available loads. User corrects the list on the profile screen.
-- A7 M Local data belongs to one user. Sign out deletes it from the device after a confirmation, and needs network. Signing in as a user other than the device's last one deletes it too.
+- A7 M Local data belongs to one user. Sign out syncs first, then deletes it from the device after a confirmation that names what the server does not have, and needs network. Signing in as a user other than the device's last one deletes it too.
 
 ### 6.2 Goal and generation (needs network)
 
@@ -201,10 +201,12 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 - S1 M Everything works offline except sign-in, sign-out, generation, revision, exercise requests, video.
 - S2 M Changes on one device appear on the other once both have been online.
-- S3 M Latest edit wins per item, by the time of the edit. Items: exercise, prescription, session, profile.
+- S3 M Latest edit wins per item, by the time of the edit; at equal times the server's copy wins. Items: exercise, prescription, session, profile.
 - S4 M Export and import all data as JSON.
 - S5 M Installable on the phone home screen.
 - S6 M A running session stays on its device and reaches the other when finished.
+- S7 M A new device offers import only after its first pull. Two devices that each loaded a cycle: the newest counts, and sessions of the other stop counting toward the cycle position.
+- S8 M A failed sync loses nothing and retries at the next trigger. The app names a sync problem only when waiting does not fix it.
 
 ### 6.16 Usability
 
@@ -404,7 +406,9 @@ Decided 2026-12-25; see `docs/adr/`. Hosting (image, Dokku app) ships with the M
 - Tests: Vitest for `core/`, harness and server.
 - Storage: one `docs` table. Envelope `{id, kind, body, updatedAt, deleted}`, server adds `user_id`, `seq`; every query filters on `user_id`. Kinds: `profile`, `exercise` (holds favorite and ban), `cycle`, `prescription`, `session`, `feedback`.
 - `seq` orders one user's writes: the server's time in ms, or the user's highest `seq` + 1 when that is higher. The server checks the envelope only: it stores any kind and any JSON object as `body`. Deleted docs keep their body and stay for good.
-- Sync: push changed docs, pull `seq > cursor`; on app open, on `online`, after session finish. A running session stays local until finished; export omits it too.
+- Sync: pull `seq > cursor`, then push changed docs; on app open, on each return to the front, on `online`, after session finish and import, before sign out. A running session stays local until finished; export omits it too.
+- The sync cursor sits in `localStorage`. It moves only after the app has stored every pulled doc: a doc this version cannot read keeps it in place, so a later version gets the doc again. A present cursor marks the first pull as done.
+- An edit takes the later of now and the replaced doc's `updatedAt` + 1: a clock set ahead on one device does not block later edits on another.
 - Push: `POST /api/docs` with `{docs}`, at most 1 MB, answers 204. It stores all docs or, when one is malformed (400), none. A doc replaces the stored one only when its `updatedAt` is later (S3); others are skipped without error.
 - Pull: `GET /api/docs?cursor=N` answers `{docs, cursor}`: docs with `seq > N`, deleted ones and the device's own included, and the user's highest `seq`. No paging.
 - Push and pull need the header `X-User`: the user id in `localStorage`. The server answers 401 when it differs from the sign-in session's user, as after someone else enrolls in the same browser. Neither renews the sign-in session.

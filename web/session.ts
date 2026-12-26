@@ -25,8 +25,11 @@ const sessions = (docs: StoredDoc[]): SessionDoc[] =>
     .filter((doc) => doc.kind === "session")
     .sort((a, b) => b.body.startedAt - a.body.startedAt);
 
+export const isUnfinished = (doc: StoredDoc) =>
+  !doc.deleted && doc.kind === "session" && doc.body.finishedAt === null;
+
 export function unfinishedSession(docs: StoredDoc[]): SessionDoc | undefined {
-  return sessions(docs).find(({ body }) => body.finishedAt === null);
+  return sessions(docs).find(isUnfinished);
 }
 
 const finishedSessions = (docs: StoredDoc[]) => sessions(docs).filter(({ body }) => body.finishedAt !== null);

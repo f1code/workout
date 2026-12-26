@@ -1,14 +1,16 @@
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import { phaseAt } from "../core/picker.ts";
 import type { Session } from "../core/schema.ts";
-import { signOut } from "./account.ts";
+import { explain, signOut } from "./account.ts";
 import { ReloadButton } from "./ReloadButton.tsx";
 import { SessionScreen } from "./Session.tsx";
 import { SaveError, Setup } from "./Setup.tsx";
 import {
   finish,
   hasLoggedSets,
+  isUnfinished,
   libraryOf,
   liveCycle,
   loggedTotal,
@@ -17,6 +19,7 @@ import {
   unfinishedSession,
 } from "./session.ts";
 import { type CycleBody, importDocs, put, readAll, remove, type StoredDoc } from "./store.ts";
+import { awaitsFirstPull, passes, sync, type SyncProblem, toPush } from "./sync.ts";
 import {
   applyStep,
   beepsAt,
@@ -50,6 +53,8 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
   const [now, setNow] = useState(Date.now);
   /** When the app last came to the front. */
   const [shownAt, setShownAt] = useState(now);
+  const [syncProblem, setSyncProblem] = useState<SyncProblem>();
+  const [syncError, setSyncError] = useState<Error>();
   const run = session && { doc: session, timer };
   /** Resolves to false while the device misses a change: a failed finish leaves it complete. */
   const setsSaved = useRef(Promise.resolve(true));
@@ -60,10 +65,14 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
       resumeSound();
       setNow(Date.now());
       setShownAt(Date.now());
+      void syncNow();
     };
+    void syncNow();
+    addEventListener("online", syncNow);
     document.addEventListener("visibilitychange", show);
     addEventListener("click", unlockSound);
     return () => {
+      removeEventListener("online", syncNow);
       document.removeEventListener("visibilitychange", show);
       removeEventListener("click", unlockSound);
     };
@@ -107,7 +116,10 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
     return () => removeEventListener("popstate", goHome);
   }, []);
 
-  const shown = cycle ? screen : "no cycle";
+  // Outdated: the cycle may be among the docs this version cannot read.
+  const pulling = awaitsFirstPull() || syncProblem === "outdated";
+  // The cycle id: a pull can bring a newer cycle, and an open setup's pick comes from the old one.
+  const shown = cycle ? (screen === "setup" ? `setup ${cycle.id}` : screen) : pulling ? "first pull" : "no cycle";
   const lastShown = useRef(shown);
   // The control that held focus is gone.
   useEffect(() => {
@@ -125,6 +137,18 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
   }
 
   const store = (saved: StoredDoc) => setDocs((docs) => [...docs.filter(({ id }) => id !== saved.id), saved]);
+
+  /** Never rejects. */
+  async function syncNow() {
+    try {
+      // At once: sign out checks after the sync whether its screen is still open.
+      const refresh = (stored: StoredDoc[]) => flushSync(() => setDocs((docs) => refreshed(docs, stored)));
+      setSyncProblem(await sync(db, refresh));
+      setSyncError(undefined);
+    } catch (error) {
+      setSyncError(error as Error);
+    }
+  }
 
   async function start({ id, body }: SessionChange) {
     // A second failure must show, and be announced, again.
@@ -174,6 +198,7 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
     setFinishing(false);
     if (!saved) return;
     store(saved);
+    void syncNow();
     changeTimer(undefined);
     // The user may have gone back during the save.
     if (lastShown.current === "session") history.back();
@@ -204,8 +229,34 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
     if (lastShown.current === "session") history.back();
   }
 
-  if (!cycle) return <NoCycle db={db} onImported={setDocs} />;
-  if (screen === "setup") return <Setup docs={docs} cycle={cycle} saveError={saveError} onStart={start} />;
+  const signOutButton = <SignOutButton db={db} onSync={syncNow} />;
+  if (shown === "first pull") {
+    const retry = () => {
+      // The button that held focus goes away.
+      document.querySelector("h1")!.focus();
+      // A second failure must be announced again.
+      setSyncError(undefined);
+      void syncNow();
+    };
+    return (
+      <FirstPull problem={syncProblem} error={syncError} onRetry={retry}>
+        {signOutButton}
+      </FirstPull>
+    );
+  }
+  if (!cycle) {
+    const onImported = (docs: StoredDoc[]) => {
+      setDocs(docs);
+      void syncNow();
+    };
+    return (
+      <NoCycle db={db} onImported={onImported}>
+        <SyncNotice problem={syncProblem} error={syncError} />
+        {signOutButton}
+      </NoCycle>
+    );
+  }
+  if (screen === "setup") return <Setup key={shown} docs={docs} cycle={cycle} saveError={saveError} onStart={start} />;
   if (screen === "session" && run) {
     return (
       <SessionScreen
@@ -225,7 +276,8 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
   }
   const resumable = session && (hasLoggedSets(session.body) || timer);
   return (
-    <Home db={db} cycle={cycle.body} position={positionIn(docs, cycle.id)}>
+    <Home db={db} cycle={cycle.body} position={positionIn(docs, cycle.id)} signOutButton={signOutButton}>
+      <SyncNotice problem={syncProblem} error={syncError} />
       {saveError && <SaveError error={saveError} />}
       {resumable && <ResumeBanner session={session.body} />}
       <button className="btn btn-primary" onClick={() => open(resumable ? "session" : "setup")}>
@@ -237,6 +289,53 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
         </button>
       )}
     </Home>
+  );
+}
+
+/**
+ * Keeps the running session from memory: the database may miss its last logged set.
+ * Leaves out one another tab started: it would take over this tab's screen and timer.
+ */
+function refreshed(docs: StoredDoc[], stored: StoredDoc[]): StoredDoc[] {
+  const running = unfinishedSession(docs);
+  return running ? [...stored.filter((doc) => doc.id !== running.id && !isUnfinished(doc)), running] : stored;
+}
+
+const SYNC_PROBLEMS: Record<SyncProblem, string> = {
+  "signed-out": "Your sign-in session has ended, so changes stay on this device. Reload to sign in.",
+  outdated: "This version of the app cannot read some of your data. Close every Workout window, then open the app again.",
+  refused: "The server refused changes from this device, so they stay here only. Export data to keep a copy.",
+};
+
+type SyncState = { problem: SyncProblem | undefined; error: Error | undefined };
+
+/** Shows only what waiting does not fix. */
+function SyncNotice({ problem, error }: SyncState) {
+  if (!problem && (!error || passes(error))) return null;
+  return (
+    <>
+      <p role="alert">{problem ? SYNC_PROBLEMS[problem] : `Could not sync. Reload and try again. (${error!.message})`}</p>
+      {(!problem || problem === "signed-out") && <ReloadButton />}
+    </>
+  );
+}
+
+function FirstPull({ problem, error, onRetry, children }: SyncState & { onRetry: () => void; children: ReactNode }) {
+  const failure = problem ? SYNC_PROBLEMS[problem] : error && explain(error, "get your data");
+  return (
+    <main>
+      <h1 tabIndex={-1}>Getting your data</h1>
+      {failure ? <p role="alert">{failure}</p> : <p>Your cycle and sessions load from the server.</p>}
+      <div className="actions">
+        {problem === "signed-out" && <ReloadButton />}
+        {!problem && error && (
+          <button className="btn btn-primary" onClick={onRetry}>
+            Try again
+          </button>
+        )}
+        {children}
+      </div>
+    </main>
   );
 }
 
@@ -255,9 +354,15 @@ function ResumeBanner({ session }: { session: Session }) {
   );
 }
 
-type HomeProps = { db: IDBDatabase; cycle: CycleBody; position: number; children: ReactNode };
+type HomeProps = {
+  db: IDBDatabase;
+  cycle: CycleBody;
+  position: number;
+  signOutButton: ReactNode;
+  children: ReactNode;
+};
 
-function Home({ db, cycle, position, children }: HomeProps) {
+function Home({ db, cycle, position, signOutButton, children }: HomeProps) {
   return (
     <main>
       <h1 tabIndex={-1}>{cycle.goal}</h1>
@@ -265,7 +370,7 @@ function Home({ db, cycle, position, children }: HomeProps) {
       <div className="actions">
         {children}
         <ExportButton db={db} />
-        <SignOutButton db={db} />
+        {signOutButton}
       </div>
     </main>
   );
@@ -315,9 +420,9 @@ function formatMinutes(minutes: number): string {
 }
 
 type Failure = { title: string; problems: Problem[]; reload?: boolean };
-type NoCycleProps = { db: IDBDatabase; onImported: (docs: StoredDoc[]) => void };
+type NoCycleProps = { db: IDBDatabase; onImported: (docs: StoredDoc[]) => void; children: ReactNode };
 
-function NoCycle({ db, onImported }: NoCycleProps) {
+function NoCycle({ db, onImported, children }: NoCycleProps) {
   const [failure, setFailure] = useState<Failure>();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -358,7 +463,7 @@ function NoCycle({ db, onImported }: NoCycleProps) {
         <button className="btn" onClick={() => load("the example cycle", () => parse(windsurfCamp))}>
           Load the example cycle
         </button>
-        <SignOutButton db={db} />
+        {children}
       </div>
     </main>
   );
@@ -417,15 +522,31 @@ function ExportButton({ db }: { db: IDBDatabase }) {
   );
 }
 
-function SignOutButton({ db }: { db: IDBDatabase }) {
+/** What a sign-out deletes for good. */
+function lossOf(docs: StoredDoc[]): string {
+  const unsent = toPush(docs).length;
+  const session = unfinishedSession(docs);
+  const changes = unsent
+    ? ` ${unsent} ${unsent === 1 ? "change is" : "changes are"} not on the server and will be lost.`
+    : "";
+  return session && hasLoggedSets(session.body) ? `${changes} The session in progress will be lost.` : changes;
+}
+
+function SignOutButton({ db, onSync }: { db: IDBDatabase; onSync: () => Promise<void> }) {
+  const button = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<Error>();
   const [busy, setBusy] = useState(false);
 
   async function confirmAndSignOut() {
-    if (busy || !confirm("Sign out? This deletes all workout data on this device.")) return;
+    if (busy) return;
     setError(undefined);
     setBusy(true);
     try {
+      await onSync();
+      const loss = lossOf(await readAll(db));
+      // The user may have left the screen during the sync.
+      if (!button.current) return;
+      if (!confirm(`Sign out? This deletes all workout data on this device.${loss}`)) return setBusy(false);
       await signOut(db);
       // Drops what the app holds in memory; without a stored user it opens on sign-in.
       location.reload();
@@ -436,8 +557,8 @@ function SignOutButton({ db }: { db: IDBDatabase }) {
   }
   return (
     <>
-      <button className="btn btn-quiet" aria-disabled={busy} onClick={confirmAndSignOut}>
-        Sign out
+      <button ref={button} className="btn btn-quiet" aria-disabled={busy} onClick={confirmAndSignOut}>
+        {busy ? "Sign out (please wait)" : "Sign out"}
       </button>
       {/* fetch rejects with a TypeError when the server is out of reach. */}
       {error instanceof TypeError ? (

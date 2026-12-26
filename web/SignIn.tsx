@@ -1,7 +1,7 @@
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { useEffect, useRef, useState } from "react";
 import { App } from "./App.tsx";
-import { sessionEnded, signInAs, storedUser } from "./account.ts";
+import { explain, sessionEnded, signInAs, storedUser } from "./account.ts";
 import type { StoredDoc } from "./store.ts";
 
 /** Shows the app at once to a user this device knows: it must open offline. */
@@ -15,6 +15,16 @@ export function Gate({ db, initialDocs }: { db: IDBDatabase; initialDocs: Stored
   // Local data and the stored user stay: the same user signs in again and loses nothing.
   useEffect(() => {
     if (shown === "app") void sessionEnded().then((ended) => ended && setShown("sign-in"));
+  }, []);
+
+  // Another tab signed out or changed the user: what this tab holds in memory must not reach the new user's data.
+  useEffect(() => {
+    const leave = ({ key }: StorageEvent) => {
+      // null: the storage was cleared.
+      if (key === "user" || key === null) location.reload();
+    };
+    addEventListener("storage", leave);
+    return () => removeEventListener("storage", leave);
   }, []);
 
   const lastShown = useRef(shown);
@@ -138,15 +148,4 @@ async function post(path: string, body: unknown = {}) {
   });
   if (!res.ok) throw Object.assign(new Error(`server answered ${res.status}`), { status: res.status });
   return res.json();
-}
-
-/** `unused`: the user cancelled, or the device holds no passkey. The browser reports both alike. */
-export function explain(error: unknown, action: string, unused: string): string {
-  const { name, message, status } = error as Error & { status?: number };
-  // fetch rejects with a TypeError; the passkey library wraps its own in another class.
-  if (error instanceof TypeError) return "No connection. Connect to the internet and try again.";
-  if (name === "NotAllowedError") return unused;
-  if (status === 401) return "The server does not know this passkey. Ask for a new enrollment link.";
-  if (status === 410) return "This link was used, was replaced or has expired. Ask for a new link.";
-  return `Could not ${action}. Try again. (${message})`;
 }
