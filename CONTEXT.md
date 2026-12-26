@@ -48,6 +48,10 @@ _Avoid_: Block, stage, week
 Estimated time of the sets the user logged. Idle time and skipped exercises earn none.
 _Avoid_: Session duration, clock time
 
+**Exposure**:
+A finished session with at least one logged set of the exercise, in any cycle. Progression reads the latest ones.
+_Avoid_: Attempt, occurrence
+
 **Cycle position**:
 How far the user is through the cycle: trained minutes against the cycle's planned total, never calendar time or session count. It alone selects the phase.
 _Avoid_: Week, program week, day, session number
