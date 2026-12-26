@@ -29,4 +29,6 @@ ssh debian@workout.f1code.com 'sudo tee /opt/workout/scripts/backup-db.sh >/dev/
 
 `ops/main.tf` holds the bucket and its key. State is local to the owner's machine and holds the secret. The VPS reads the key from `/opt/workout/aws-credentials`.
 
+Each upload pings healthchecks.io, which alerts after 13 h without one. The ping URL is in `/opt/workout/healthcheck-url` on the VPS.
+
 Product: `docs/2026-12-23-workout-app-prd.md`. Decisions: `docs/adr/`. Vocabulary: `CONTEXT.md`. Look and wording: `docs/style-guide.md`.

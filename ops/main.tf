@@ -44,7 +44,7 @@ resource "scaleway_iam_policy" "backup" {
   }
 }
 
-# No expiry: backups would stop on that day, and only a log would say so.
+# Expires 2027-12-26, though we set no expiry. healthchecks.io alerts when uploads stop.
 resource "scaleway_iam_api_key" "backup" {
   application_id     = scaleway_iam_application.backup.id
   default_project_id = scaleway_account_project.workout.id

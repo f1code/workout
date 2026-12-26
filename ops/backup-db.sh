@@ -24,5 +24,8 @@ sqlite3 "$DB" ".backup '$TMP/workout.db'"
 aws s3 cp "$TMP/workout.db" "$DEST" --only-show-errors
 echo "[$STAMP] Uploaded $DEST"
 
+# healthchecks.io alerts when pings stop: the bucket expires every backup after 30 days.
+curl -fsS -m 10 --retry 5 -o /dev/null "$(cat /opt/workout/healthcheck-url)" || echo "[$STAMP] Ping failed"
+
 # Bounds WAL growth. A busy reader can block it; the backup is already safe.
 sqlite3 "$DB" "PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null || echo "[$STAMP] WAL checkpoint failed"
