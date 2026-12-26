@@ -1,13 +1,13 @@
 import "./style.css";
 import { createRoot } from "react-dom/client";
-import { App } from "./App.tsx";
 import { ReloadButton } from "./ReloadButton.tsx";
+import { Gate } from "./SignIn.tsx";
 import { openDb, readAll } from "./store.ts";
 
 const root = createRoot(document.getElementById("root")!);
 try {
   const db = await openDb();
-  root.render(<App db={db} initialDocs={await readAll(db)} />);
+  root.render(<Gate db={db} initialDocs={await readAll(db)} />);
 } catch (error) {
   root.render(
     <main>

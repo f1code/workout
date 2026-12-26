@@ -100,6 +100,14 @@ export async function importDocs(db: IDBDatabase, docs: Change[] | Doc[]): Promi
   return stored;
 }
 
+/** Docs, running timer and stored user. */
+export async function erase(db: IDBDatabase): Promise<void> {
+  const tx = db.transaction("docs", "readwrite");
+  tx.objectStore("docs").clear();
+  await committed(tx);
+  localStorage.clear();
+}
+
 function write(tx: IDBTransaction, doc: Doc): StoredDoc {
   const stored = { ...doc, unsent: true };
   tx.objectStore("docs").put(stored);

@@ -129,7 +129,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Secondary: transparent, `--ink` border and text.
 - Link drawn as a button (Watch video): secondary, no underline.
 - Start set: secondary, full width of the card, below the set rows. Names the first open row ("Start set 2"). `duration` only; hidden while a countdown runs.
-- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Add a set, Remove set.
+- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Sign out, Add a set, Remove set.
 - Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
 - Pressed: `scale(0.97)` over `--fast`.
 
@@ -163,6 +163,12 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Close, Esc, a backdrop tap and the back gesture close it; focus returns to the name.
 - Slides in over `--slow`, closes at once.
 - May cover the timer bar.
+
+**Sign-in screen.** Title "Workout", one line of text, primary "Sign in" at the bottom. No input: the passkey names the user. An error shows above the button as plain text with `role="alert"`, no `--danger`.
+
+**Enrollment screen.** Opened by the owner's link. Title "Set up sign-in", one line on what a passkey does, primary "Create passkey". Then "Passkey saved": a line sends phone users to the installed app, and "Continue here" (secondary) opens the app in this browser. Errors as on sign-in.
+
+**Sign out.** Quiet, last on Home and on "No cycle yet". The browser's own confirm asks first: "Sign out? This deletes all workout data on this device." A failure shows under the button: without a connection it says nothing was deleted; any other adds Reload.
 
 **Resume banner.** Home, above "Resume workout", while a session is unfinished and has a logged set or a running timer. "Session in progress" at 600, below it "5 of 14 sets logged, started 18:05" in `--muted` `--text-s`. No card, no fill.
 
@@ -201,7 +207,7 @@ Ink dumbbell on a full-bleed `--accent` square. Glyph fits the maskable safe zon
 ## Wording
 
 - Use `CONTEXT.md` terms: cycle, phase, cycle position, session, exercise, set, swap, skip.
-- Sentence case. Buttons start with a verb and say what happens: "Start workout", "Import a file", "Load the example cycle", "Export data".
+- Sentence case. Buttons start with a verb and say what happens: "Start workout", "Import a file", "Load the example cycle", "Export data", "Sign in", "Create passkey".
 - Units in full with a space: "12 h 40 of 27 h", "90 s rest", "About 16 min left".
 - Errors name the file, the path and the fix. No apology, no exclamation mark.
 - Empty state says what to do next.

@@ -39,7 +39,7 @@ Offline-capable web app. User states a goal and equipment; AI generates a person
 
 ## 5. Screens
 
-Home · Profile · Goal and generation · Cycle review · Session setup · Session run · Finish and feedback · History · Check-in · How-to sheet (overlay).
+Sign-in · Enrollment · Home · Profile · Goal and generation · Cycle review · Session setup · Session run · Finish and feedback · History · Check-in · How-to sheet (overlay).
 
 ## 6. Requirements
 
@@ -47,12 +47,13 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 ### 6.1 Account and profile
 
-- A1 M Sign in; each user sees only own data.
+- A1 M Sign in with a passkey: one button, nothing typed. Each user sees only own data. The owner's enrollment link registers the passkey; a later link replaces it and signs the account's devices out.
 - A2 M Profile: equipment, experience level, age, limitations (free text). Weights in kg.
-- A3 M App usable offline after first sign-in.
+- A3 M App usable offline after first sign-in. The app checks the sign-in session only as it opens: an ended one shows sign-in and keeps local data.
 - A4 M Onboarding notices: stop on pain; app gives no medical advice; profile and goal go to an AI service to build the cycle.
 - A5 S Editing equipment or limitations on the profile screen offers a revision (§6.14). Additions through E4 or N11 skip the offer.
 - A6 M Equipment: user writes it in own words. AI turns it into a list of items, each with an optional note ("hangs only") and available loads. User corrects the list on the profile screen.
+- A7 M Local data belongs to one user. Sign out deletes it from the device after a confirmation, and needs network. Signing in as a user other than the device's last one deletes it too.
 
 ### 6.2 Goal and generation (needs network)
 
@@ -198,7 +199,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 ### 6.15 Multi-device and offline
 
-- S1 M Everything works offline except sign-in, generation, revision, exercise requests, video.
+- S1 M Everything works offline except sign-in, sign-out, generation, revision, exercise requests, video.
 - S2 M Changes on one device appear on the other once both have been online.
 - S3 M Latest edit wins per item, by the time of the edit. Items: exercise, prescription, session, profile.
 - S4 M Export and import all data as JSON.
@@ -396,7 +397,10 @@ Decided 2026-12-25; see `docs/adr/`. Hosting (image, Dokku app) ships with the M
 - Deploy: repo on GitHub. Actions on push to `main`: tests → build image → push to GHCR → `dokku git:from-image`. `app.json` startup check on `/health`. Secrets through `dokku config:set`.
 - Backup: host cron every 6 h, `ops/backup-db.sh`: `.backup` to Workout's own bucket under `workout/db/`, WAL checkpoint after. The bucket deletes objects after 30 days.
 - Skipped until needed: review apps per PR.
-- Auth: passkey (WebAuthn) + session cookie. Owner creates accounts by hand (§4): a script prints a one-time enrollment link.
+- Auth: passkey (WebAuthn) + session cookie. Owner creates accounts by hand (§4): `server/enroll.ts` prints a one-time enrollment link, `<origin>/enroll#<token>`, valid 24 h, one live link per account.
+- Passkeys: discoverable, no attestation, any passkey manager, user verification `preferred`; verified with `@simplewebauthn/server`. One per account: the manager syncs it, and the browser's QR flow covers a device outside that sync. RP ID is the hostname of `ORIGIN`, so a change of domain invalidates every passkey.
+- Sign-in session: random token, stored hashed, in an `HttpOnly; Secure; SameSite=Strict` cookie; one year, renewed when the app opens. `/api/*` answers 401 without one, except sign-in and enrollment. One function, `userOf(req)`, maps a request to its `user_id`.
+- The signed-in user's id sits in `localStorage`: with it the app opens without the server.
 - Tests: Vitest for `core/`, harness and server.
 - Storage: one `docs` table. Envelope `{id, kind, body, updatedAt, deleted}`, server adds `user_id`, `seq`; every query filters on `user_id`. Kinds: `profile`, `exercise` (holds favorite and ban), `cycle`, `prescription`, `session`, `feedback`.
 - Sync: push changed docs, pull `seq > cursor`; on app open, on `online`, after session finish. A running session stays local until finished; export omits it too.

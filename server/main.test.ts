@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { openDb } from "./auth.ts";
 import { createApp } from "./main.ts";
 
 const dist = mkdtempSync(join(tmpdir(), "workout-dist-"));
@@ -10,7 +11,8 @@ mkdirSync(join(dist, "assets"));
 writeFileSync(join(dist, "index.html"), "<h1>Workout</h1>");
 writeFileSync(join(dist, "assets/app-abc.js"), "console.log(1)");
 
-const server = createApp(dist);
+const db = openDb(":memory:");
+const server = createApp(dist, db, "https://workout.test");
 let base: string;
 
 beforeAll(async () => {
@@ -63,5 +65,5 @@ test("other methods are 405", async () => {
 });
 
 test("missing build fails at start", () => {
-  expect(() => createApp(join(dist, "assets"))).toThrow("index.html is missing");
+  expect(() => createApp(join(dist, "assets"), db, "https://workout.test")).toThrow("index.html is missing");
 });

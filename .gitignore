@@ -3,3 +3,4 @@ dist/
 .terraform/
 *.tfstate*
 *.tfplan
+workout.db*

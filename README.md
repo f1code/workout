@@ -9,14 +9,32 @@ npm run harness # simulated cycles only; npm test includes them
 npm run typecheck
 npm run build   # writes dist/
 npm run check   # typecheck, test, schema load, build; gates review and merge
-npm start       # serves dist/ on PORT, default 8080
+npm start       # serves dist/ and /api on PORT, default 8080
+```
+
+Settings, both optional outside the image: `DB` (SQLite file, default `workout.db`) and `ORIGIN` (the URL users open, default `http://localhost:8080`). Passkeys are bound to the hostname of `ORIGIN`.
+
+Accounts: the app has no sign-up. The script creates the account when the name is new and prints a one-time enrollment link, valid 24 h. A passkey registered through the link replaces the account's old one and signs its devices out: run the script again for a user who lost theirs.
+
+```bash
+node server/enroll.ts <name>   # link for <name>
+node server/enroll.ts          # accounts: name, created, passkey, last use
+ssh dokku@workout.f1code.com run workout node server/enroll.ts <name>   # production
+```
+
+Dev server with sign-in: Vite proxies `/api` to port 8080. Chromium: Safari may refuse the `Secure` cookie over http.
+
+```bash
+npm run build && ORIGIN=http://localhost:5173 npm start   # one shell
+npx vite                                                  # another
 ```
 
 Image:
 
 ```bash
 docker build -t workout .
-docker run --rm -p 8080:8080 workout
+# ORIGIN: the image defaults to production. Without a volume on /data the accounts go with the container.
+docker run --rm -p 8080:8080 -e ORIGIN=http://localhost:8080 workout
 ```
 
 A push to `main` tests, builds and deploys (`.github/workflows/deploy.yml`).
