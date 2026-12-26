@@ -1,10 +1,11 @@
-import { type ChangeEvent, useEffect, useRef, useState } from "react";
-import { cyclePosition } from "../core/estimate.ts";
+import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import { phaseAt } from "../core/picker.ts";
+import type { Session } from "../core/schema.ts";
 import { ReloadButton } from "./ReloadButton.tsx";
-import { SessionScreen, Setup } from "./Setup.tsx";
-import { liveCycle, unfinishedSession } from "./session.ts";
+import { SessionScreen } from "./Session.tsx";
+import { SaveError, Setup } from "./Setup.tsx";
+import { finish, hasLoggedSets, libraryOf, liveCycle, positionIn, type SessionDoc, unfinishedSession } from "./session.ts";
 import { type Change, type CycleBody, importDocs, put, readAll, type StoredDoc } from "./store.ts";
 import { type Parsed, parse, parseText, type Problem, toBackup } from "./transfer.ts";
 
@@ -15,6 +16,9 @@ type Screen = "home" | "setup" | "session";
 export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredDoc[] }) {
   const [docs, setDocs] = useState(initialDocs);
   const [screen, setScreen] = useState<Screen>("home");
+  const [saveError, setSaveError] = useState<string>();
+  // Here, not in the session screen: the user can go back and resume during the save.
+  const [finishing, setFinishing] = useState(false);
   const cycle = liveCycle(docs);
   const session = unfinishedSession(docs);
 
@@ -34,34 +38,83 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
     document.querySelector("h1")!.focus();
   }, [shown]);
 
-  function openSetup() {
+  function open(screen: Screen) {
     history.pushState(null, "");
-    setScreen("setup");
+    setScreen(screen);
   }
+
+  const store = (saved: StoredDoc) => setDocs((docs) => [...docs.filter(({ id }) => id !== saved.id), saved]);
 
   async function start(change: Change) {
     const saved = await put(db, change);
-    setDocs((docs) => [...docs.filter(({ id }) => id !== saved.id), saved]);
+    store(saved);
+    setSaveError(undefined);
     // The session takes over setup's history entry. The user may have gone back during the save.
     setScreen((screen) => (screen === "setup" ? "session" : screen));
   }
 
+  async function save(id: string, body: Session) {
+    try {
+      const saved = await put(db, { id, kind: "session", body });
+      setSaveError(undefined);
+      return saved;
+    } catch (error) {
+      setSaveError((error as Error).message);
+    }
+  }
+
+  function edit(doc: SessionDoc, body: Session) {
+    // Before the save: the next tap builds on this body.
+    store({ ...doc, body });
+    void save(doc.id, body);
+  }
+
+  async function finishSession({ id, body }: SessionDoc) {
+    const finished = finish(body, libraryOf(docs), Date.now());
+    setFinishing(true);
+    const saved = await save(id, finished);
+    setFinishing(false);
+    if (!saved) return;
+    store(saved);
+    // The user may have gone back during the save.
+    if (lastShown.current === "session") history.back();
+  }
+
   if (!cycle) return <NoCycle db={db} onImported={setDocs} />;
   if (screen === "setup") return <Setup docs={docs} cycle={cycle} onStart={start} />;
-  if (screen === "session" && session) return <SessionScreen docs={docs} session={session} />;
-  return <Home db={db} cycle={cycle.body} onStart={openSetup} />;
+  if (screen === "session" && session) {
+    return (
+      <SessionScreen
+        docs={docs}
+        session={session.body}
+        saveError={saveError}
+        finishing={finishing}
+        onEdit={(body) => edit(session, body)}
+        onFinish={() => finishSession(session)}
+      />
+    );
+  }
+  const resumable = session && hasLoggedSets(session.body);
+  return (
+    <Home db={db} cycle={cycle.body} position={positionIn(docs, cycle.id)}>
+      {saveError && <SaveError error={saveError} />}
+      <button className="btn btn-primary" onClick={() => open(resumable ? "session" : "setup")}>
+        {resumable ? "Resume workout" : "Start workout"}
+      </button>
+    </Home>
+  );
 }
 
-function Home({ db, cycle, onStart }: { db: IDBDatabase; cycle: CycleBody; onStart: () => void }) {
+type HomeProps = { db: IDBDatabase; cycle: CycleBody; position: number; children: ReactNode };
+
+/** `children`: save error and primary button. */
+function Home({ db, cycle, position, children }: HomeProps) {
   return (
     <main>
       <h1 tabIndex={-1}>{cycle.goal}</h1>
-      {/* No logged sets yet: task 11 adds them. */}
-      <Position cycle={cycle} position={cyclePosition([], 0)} />
+      <Position cycle={cycle} position={position} />
       <div className="actions">
-        <button className="btn btn-primary" onClick={onStart}>
-          Start workout
-        </button>
+        {children}
         <ExportButton db={db} />
       </div>
     </main>

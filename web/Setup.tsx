@@ -1,6 +1,5 @@
 import { type ReactNode, useState } from "react";
 import { pick, type PickedExercise } from "../core/picker.ts";
-import type { Exercise } from "../core/schema.ts";
 import { ReloadButton } from "./ReloadButton.tsx";
 import {
   type CycleDoc,
@@ -8,7 +7,6 @@ import {
   lastMinutes,
   parseMinutes,
   pickInput,
-  type SessionDoc,
   sessionChange,
   without,
 } from "./session.ts";
@@ -99,27 +97,27 @@ export function Setup({ docs, cycle, onStart }: SetupProps) {
             : "No exercises in this session."}
       </p>
       {picked && (
-        <ExerciseGroups
-          exercises={picked.exercises}
-          library={base.library}
-          removed={removed}
-          action={({ id, name }) => {
-            const label = removed.has(id) ? "Add back" : "Remove";
+        <ExerciseGroups exercises={picked.exercises}>
+          {(row) => {
+            const exercise = base.library.find(({ id }) => id === row.exerciseId)!;
+            const { id, name } = exercise;
+            const [Name, label] = removed.has(id) ? (["del", "Add back"] as const) : (["span", "Remove"] as const);
             return (
-              <button className="btn btn-quiet" aria-label={`${label} ${name}`} onClick={() => toggle(id)}>
-                {label}
-              </button>
+              <li key={id}>
+                <div>
+                  <Name className="row-name">{name}</Name>
+                  <p className="small muted">{doseText(row, exercise)}</p>
+                </div>
+                <button className="btn btn-quiet" aria-label={`${label} ${name}`} onClick={() => toggle(id)}>
+                  {label}
+                </button>
+              </li>
             );
           }}
-        />
+        </ExerciseGroups>
       )}
       <div className="actions actions-sticky">
-        {error && (
-          <>
-            <p role="alert">Could not save the session. Reload and try again. ({error})</p>
-            <ReloadButton />
-          </>
-        )}
+        {error && <SaveError error={error} />}
         <div className="start-row">
           <BackButton />
           <button
@@ -136,7 +134,16 @@ export function Setup({ docs, cycle, onStart }: SetupProps) {
   );
 }
 
-function BackButton() {
+export function SaveError({ error }: { error: string }) {
+  return (
+    <>
+      <p role="alert">Could not save the session. Reload and try again. ({error})</p>
+      <ReloadButton />
+    </>
+  );
+}
+
+export function BackButton() {
   return (
     <button className="btn" onClick={() => history.back()}>
       Back
@@ -144,54 +151,20 @@ function BackButton() {
   );
 }
 
-export function SessionScreen({ docs, session }: { docs: StoredDoc[]; session: SessionDoc }) {
-  const library = docs.filter((doc) => doc.kind === "exercise").map(({ body }) => body);
-  return (
-    <main>
-      <h1 tabIndex={-1}>Session</h1>
-      <ExerciseGroups exercises={session.body.exercises} library={library} />
-      <div className="actions">
-        {/* Task 11 adds it. */}
-        <p className="small muted">Set logging comes next</p>
-        <BackButton />
-      </div>
-    </main>
-  );
-}
+const groupOf = ({ slot }: Pick<PickedExercise, "slot">) =>
+  slot === "warmup" ? "Warmup" : slot === "cooldown" ? "Cooldown" : "Main";
 
-type Row = Pick<PickedExercise, "exerciseId" | "slot" | "sets" | "target">;
-type GroupsProps = {
-  exercises: Row[];
-  library: Exercise[];
-  removed?: ReadonlySet<string>;
-  action?: (exercise: Exercise) => ReactNode;
-};
+type GroupsProps<Row> = { exercises: Row[]; children: (row: Row) => ReactNode };
 
-const groupOf = ({ slot }: Row) => (slot === "warmup" ? "Warmup" : slot === "cooldown" ? "Cooldown" : "Main");
-
-function ExerciseGroups({ exercises, library, removed, action }: GroupsProps) {
-  const byId = new Map(library.map((exercise) => [exercise.id, exercise]));
+/** `children` renders one exercise as an `li`. */
+export function ExerciseGroups<Row extends Pick<PickedExercise, "slot">>({ exercises, children }: GroupsProps<Row>) {
   return ["Warmup", "Main", "Cooldown"].map((group) => {
     const rows = exercises.filter((row) => groupOf(row) === group);
     if (!rows.length) return null;
     return (
       <section key={group}>
         <h2>{group}</h2>
-        <ol className="rows">
-          {rows.map((row) => {
-            const exercise = byId.get(row.exerciseId)!;
-            const Name = removed?.has(exercise.id) ? "del" : "span";
-            return (
-              <li key={exercise.id}>
-                <div>
-                  <Name className="row-name">{exercise.name}</Name>
-                  <p className="small muted">{doseText(row, exercise)}</p>
-                </div>
-                {action?.(exercise)}
-              </li>
-            );
-          })}
-        </ol>
+        <ol className="rows">{rows.map(children)}</ol>
       </section>
     );
   });
