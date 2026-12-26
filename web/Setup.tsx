@@ -158,16 +158,20 @@ export function BackButton() {
 const groupOf = ({ slot }: Pick<PickedExercise, "slot">) =>
   slot === "warmup" ? "Warmup" : slot === "cooldown" ? "Cooldown" : "Main";
 
-type GroupsProps<Row> = { exercises: Row[]; children: (row: Row) => ReactNode };
+type GroupsProps<Row> = { exercises: Row[]; heading?: "h2" | "h3"; children: (row: Row) => ReactNode };
 
 /** `children` renders one exercise as an `li`. */
-export function ExerciseGroups<Row extends Pick<PickedExercise, "slot">>({ exercises, children }: GroupsProps<Row>) {
+export function ExerciseGroups<Row extends Pick<PickedExercise, "slot">>({
+  exercises,
+  heading: Heading = "h2",
+  children,
+}: GroupsProps<Row>) {
   return ["Warmup", "Main", "Cooldown"].map((group) => {
     const rows = exercises.filter((row) => groupOf(row) === group);
     if (!rows.length) return null;
     return (
       <section key={group}>
-        <h2>{group}</h2>
+        <Heading>{group}</Heading>
         <ol className="rows">{rows.map(children)}</ol>
       </section>
     );

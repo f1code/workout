@@ -120,7 +120,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Spacing steps: 4, 8, 12, 16, 24, 32, 48 px. Screen edge padding `--space-4`. Between blocks `--space-5`. Inside a set row `--space-2`.
 - `--radius-control` (8 px): buttons, inputs, checks. `--radius-surface` (16 px): card, error panel. Position segments 4 px.
 - No shadows. Depth comes from `--surface` on `--bg`.
-- Laptop, from 48 rem wide: list and detail side by side, each column at most 30 rem. Media queries cannot read custom properties, so write `48rem` literally.
+- Laptop, from 48 rem wide: list and detail side by side, each column at most 30 rem (see List and detail). Media queries cannot read custom properties, so write `48rem` literally.
 
 ## Components
 
@@ -129,7 +129,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Secondary: transparent, `--ink` border and text.
 - Link drawn as a button (Watch video): secondary, no underline.
 - Start set: secondary, full width of the card, below the set rows. Names the first open row ("Start set 2"). `duration` only; hidden while a countdown runs.
-- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Discard session, Sign out, Add a set, Remove set.
+- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Discard session, Sign out, Add a set, Remove set, Past sets.
 - Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
 - Pressed: `scale(0.97)` over `--fast`.
 
@@ -151,7 +151,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 
 **Collapsed exercise row.** Min height 56 px, 1 px `--line` below, name at 600, dose in `--muted` `--text-s`. The dose shows the target, not the range: "3 sets of 8 reps, each side", "3 sets of 30 s". With a target load: "3 sets of 8 reps at 12.5 kg, each side". In session setup the row ends in a quiet Remove button; a removed row keeps its place, name crossed out in `--muted`, button "Add back".
 
-**Exercise name.** Underlined = opens the how-to sheet: the setup row (name and dose are one button), the open card's title and its harder variant, min height `--target`. A removed row keeps underline and line-through. A collapsed session row has no underline: its tap expands the row.
+**Exercise name.** Underlined = opens the how-to sheet: the setup row (name and dose are one button), the open card's title and its harder variant, a session detail's row (name and sets are one button) and the title of past sets, min height `--target`. A removed row keeps underline and line-through. A collapsed session row has no underline: its tap expands the row.
 
 **Cues.** Open card only, under the dose and any harder variant: first three, separated by commas, `--text-m` `--ink`. No cue, no line.
 
@@ -176,7 +176,23 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 
 **Sign out.** Quiet, last on Home, on "Getting your data" and on "No cycle yet". The app syncs, label "Sign out (please wait)", then the browser's own confirm asks: "Sign out? This deletes all workout data on this device." It adds "2 changes are not on the server and will be lost." and "The session in progress will be lost." when true. A failure shows under the button: without a connection it says nothing was deleted; any other adds Reload.
 
-**Resume banner.** Home, above "Resume workout", while a session is unfinished and has a logged set or a running timer. "Session in progress" at 600, below it "5 of 14 sets logged, started 18:05" in `--muted` `--text-s`. No card, no fill. While it shows, Discard session (quiet) sits between "Resume workout" and Export data. Its dialog: "Discard session? 5 logged sets will not count.", or "Discard session? No sets logged."
+**Resume banner.** Home, above "Resume workout", while a session is unfinished and has a logged set or a running timer. "Session in progress" at 600, below it "5 of 14 sets logged, started 18:05" in `--muted` `--text-s`. No card, no fill. While it shows, Discard session (quiet) sits between "Resume workout" and "View history". Its dialog: "Discard session? 5 logged sets will not count.", or "Discard session? No sets logged."
+
+**Home buttons.** In order: Start or Resume workout (primary), Discard session (quiet, see Resume banner), View history (secondary), Export data, Sign out (quiet).
+
+**List and detail.** `.columns`: list first, detail second; `.columns-open` once a row is picked.
+- Below 48 rem: one column shows, the list or the detail. From 48 rem: both, gap `--space-6`. Without a pick the detail says "Select a session." in `--muted`.
+- The detail is sticky with its own scroll, so it stays in view far down the list. It ends at the Back bar once the page has scrolled past the title.
+- Picked row: `aria-current="true"`, `--surface` fill, 4 px `--ink` bar at the left. The text does not move. No yellow, no card.
+- One Back button (secondary) in a sticky bar, one step per press. Picking another row while a detail shows adds no step.
+- Focus: going deeper focuses the detail's title; Back focuses the control that opened the place left.
+- Title of the screen: `h1`, always on top. Title of the detail: `h2`. Groups in it: `h3` at `--text-m` 600.
+
+**Session row.** History, newest first, every cycle. Date at 600 ("Sat, 26 Dec 2026"), below it start time, trained minutes and count of exercises with a logged set in `--muted` `--text-s` ("18:05, 42 min, 6 exercises"). The row is one button. Empty: "No finished session yet. Start workout on Home begins one."
+
+**Session detail.** Date as title, then Warmup, Main, Cooldown. Each row: name, sets on one line at `--text-s`, unit in `--muted`: "12.5 × 9, 12.5 × 8 kg × reps", "8, 8, 7 reps, each side", "30 s, 30 s". No logged set: "Skipped" in `--muted`. The row ends in a quiet "Past sets". An exercise missing from the library shows its id, no underline, no unit.
+
+**Past sets.** Exercise name as title. "Best set" with its date: heaviest weight, then most reps or seconds; in a tie, the first. Below, one row per session with a logged set, newest first: date and time at 600, sets as in the session detail. None: "No sets logged yet."
 
 **Timer bar.** `position: sticky; bottom: 0`, full column width, bottom padding `--space-3`. The browser reserves its height. The bar takes the free space of a short session, so Finish keeps its place when the bar grows. `scroll-padding-bottom` has one rule per bar state: measure again when the bar changes.
 - Between rests: `--surface`, `--stroke` `--line` top border, one line: session clock left ("24:10", "1:04:10"), "About 16 min left" right, `--text-s` 600. Without open sets: "All sets logged".

@@ -4,6 +4,7 @@ import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "jso
 import { phaseAt } from "../core/picker.ts";
 import type { Session } from "../core/schema.ts";
 import { explain, signOut } from "./account.ts";
+import { History, type Place, placeOf, timeFormat } from "./History.tsx";
 import { ReloadButton } from "./ReloadButton.tsx";
 import { SessionScreen } from "./Session.tsx";
 import { SaveError, Setup } from "./Setup.tsx";
@@ -43,11 +44,16 @@ type Screen = "home" | "setup" | "session";
 
 export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredDoc[] }) {
   const [docs, setDocs] = useState(initialDocs);
-  const [screen, setScreen] = useState<Screen>("home");
   const [saveError, setSaveError] = useState<string>();
   // Also set during a discard. Here, not in the session screen: the user can go back and resume during the save.
   const [finishing, setFinishing] = useState(false);
   const cycle = liveCycle(docs);
+  /**
+   * Set while History shows, on top of `screen`.
+   * Also this history entry's state, so a reload keeps it. Render tests have no `history`.
+   */
+  const [place, setPlace] = useState(() => (cycle ? placeOf(globalThis.history?.state) : undefined));
+  const [screen, setScreen] = useState<Screen>("home");
   const session = unfinishedSession(docs);
   const [timer, setTimer] = useState(() => loadTimer(session?.body));
   const [now, setNow] = useState(Date.now);
@@ -104,22 +110,29 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
     if (finishedAt !== undefined) void finishSession(finishedAt);
   }, [shownAt, timer]);
 
+  const lastPlace = useRef(place);
+  lastPlace.current = place;
   useEffect(() => {
-    const goHome = () => {
+    const leave = ({ state }: PopStateEvent) => {
       const sheet = document.querySelector<HTMLDialogElement>("dialog[open]");
-      if (!sheet) return setScreen("home");
-      sheet.close();
-      // Back used up this screen's entry.
-      history.pushState(null, "");
+      if (sheet) {
+        sheet.close();
+        // Back used up this screen's entry.
+        history.pushState(lastPlace.current ?? null, "");
+        return;
+      }
+      setPlace(placeOf(state));
+      setScreen("home");
     };
-    addEventListener("popstate", goHome);
-    return () => removeEventListener("popstate", goHome);
+    addEventListener("popstate", leave);
+    return () => removeEventListener("popstate", leave);
   }, []);
 
   // Outdated: the cycle may be among the docs this version cannot read.
   const pulling = awaitsFirstPull() || syncProblem === "outdated";
   // The cycle id: a pull can bring a newer cycle, and an open setup's pick comes from the old one.
-  const shown = cycle ? (screen === "setup" ? `setup ${cycle.id}` : screen) : pulling ? "first pull" : "no cycle";
+  const opened = place ? "history" : screen === "setup" ? `setup ${cycle?.id}` : screen;
+  const shown = cycle ? opened : pulling ? "first pull" : "no cycle";
   const lastShown = useRef(shown);
   // The control that held focus is gone.
   useEffect(() => {
@@ -134,6 +147,12 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
     if (screen === "setup") setSaveError(undefined);
     setNow(Date.now());
     setScreen(screen);
+  }
+
+  function changePlace(next: Place, replace: boolean) {
+    if (replace) history.replaceState(next, "");
+    else history.pushState(next, "");
+    setPlace(next);
   }
 
   const store = (saved: StoredDoc) => setDocs((docs) => [...docs.filter(({ id }) => id !== saved.id), saved]);
@@ -258,6 +277,7 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
       </NoCycle>
     );
   }
+  if (place) return <History docs={docs} place={place} onPlace={changePlace} />;
   if (screen === "setup") return <Setup key={shown} docs={docs} cycle={cycle} saveError={saveError} onStart={start} />;
   if (screen === "session" && run) {
     return (
@@ -290,6 +310,9 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
           Discard session
         </button>
       )}
+      <button className="btn" onClick={() => changePlace({ screen: "history" }, false)}>
+        View history
+      </button>
     </Home>
   );
 }
@@ -348,7 +371,7 @@ function ResumeBanner({ session }: { session: Session }) {
   const { exercises, startedAt } = session;
   const logged = loggedTotal(session);
   const sets = exercises.reduce((sum, e) => sum + e.log.length, 0);
-  const started = new Date(startedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const started = timeFormat.format(startedAt);
   return (
     <div>
       <p className="row-name">Session in progress</p>

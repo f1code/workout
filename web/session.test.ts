@@ -18,8 +18,10 @@ import {
   positionIn,
   prefill,
   previousLog,
+  recordOf,
   type SessionExercise,
   sessionChange,
+  setsText,
   setText,
   unfinishedSession,
   withLog,
@@ -334,4 +336,44 @@ test("minutes left count open sets, and setup until the first logged set", () =>
   expect(left(row("pull-up", [set(3), ...open]))).toBe((5 * 84) / 60);
   expect(left({ ...row("pull-up", [set(8), null]), restSec: 0 })).toBe(1);
   expect(left(row("pull-up", [set(8)]))).toBeUndefined();
+});
+
+test("a record spans cycles, newest first, without deleted, running and unlogged sessions", () => {
+  const docs = fixtureDocs();
+  const at = (startedAt: number, log: SessionExercise["log"]) => finished(docs, startedAt, [row("pull-up", log)]);
+  const otherCycle = at(100, [set(5), null, set(4)]);
+  if (otherCycle.kind === "session") otherCycle.body.pick.state.cycleId = "cycle:old";
+  const running = at(500, [set(50)]);
+  if (running.kind === "session") Object.assign(running.body, { finishedAt: null, trainedMinutes: null });
+  const all = [...docs, otherCycle, at(200, [set(6)]), at(300, [null]), { ...at(400, [set(60)]), deleted: true }, running];
+
+  const { exposures, best } = recordOf(all as StoredDoc[], "pull-up");
+  expect(exposures.map(({ startedAt, sets }) => [startedAt, sets])).toEqual([
+    [200, [set(6)]],
+    [100, [set(5), set(4)]],
+  ]);
+  expect(best).toEqual({ startedAt: 200, set: set(6) });
+  expect(recordOf(all as StoredDoc[], "plank")).toEqual({ exposures: [], best: undefined });
+});
+
+test.each([
+  ["weight beats reps", [[set(20, 10)], [set(5, 12.5)]], 2, set(5, 12.5)],
+  ["reps decide at equal weight", [[set(8, 10), set(9, 10)], [set(7, 10)]], 1, set(9, 10)],
+  ["no weight counts as 0", [[set(1, 2)], [set(30)]], 1, set(1, 2)],
+  ["the first session wins a tie", [[set(8)], [set(8)]], 1, set(8)],
+])("best set: %s", (_, logs, startedAt, best) => {
+  const docs = fixtureDocs();
+  const sessions = logs.map((log, i) => finished(docs, i + 1, [row("pull-up", log)]));
+  expect(recordOf([...docs, ...sessions], "pull-up").best).toEqual({ startedAt, set: best });
+});
+
+test.each([
+  [[set(9, 12.5), set(8, 12.5)], "weight_reps", false, "12.5 × 9, 12.5 × 8", "kg × reps"],
+  [[set(8), set(1)], "reps", true, "8, 1", "reps, each side"],
+  [[set(1)], "reps", false, "1", "rep"],
+  [[set(30), set(30)], "duration", true, "30 s, 30 s", "each side"],
+  [[set(30)], "duration", false, "30 s", ""],
+  [[set(9, 12.5)], undefined, false, "12.5 × 9", ""],
+] as const)("sets text %#", (sets, measure, perSide, values, unit) => {
+  expect(setsText([...sets], measure && { measure, perSide })).toEqual({ values, unit });
 });

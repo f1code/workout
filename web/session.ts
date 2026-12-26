@@ -32,9 +32,10 @@ export function unfinishedSession(docs: StoredDoc[]): SessionDoc | undefined {
   return sessions(docs).find(isUnfinished);
 }
 
-const finishedSessions = (docs: StoredDoc[]) => sessions(docs).filter(({ body }) => body.finishedAt !== null);
+/** Newest first, across cycles. */
+export const finishedSessions = (docs: StoredDoc[]) => sessions(docs).filter(({ body }) => body.finishedAt !== null);
 
-const loggedSets = ({ log }: Pick<SessionExercise, "log">) => log.filter((set) => set !== null);
+export const loggedSets = ({ log }: Pick<SessionExercise, "log">) => log.filter((set) => set !== null);
 
 const loggedValues = (exercise: SessionExercise) => loggedSets(exercise).map(({ value }) => value);
 
@@ -193,9 +194,40 @@ export function parseSet(
   };
 }
 
-export function setText({ weightKg, value }: LoggedSet, measure: Exercise["measure"]): string {
+/** Without a measure, for an exercise missing from the library: no unit. */
+export function setText({ weightKg, value }: LoggedSet, measure: Exercise["measure"] | undefined): string {
   if (measure === "duration") return `${value} s`;
   return weightKg === null ? String(value) : `${weightKg} × ${value}`;
+}
+
+type Unit = Pick<Exercise, "measure" | "perSide">;
+
+export function setsText(sets: LoggedSet[], exercise: Unit | undefined): { values: string; unit: string } {
+  const values = sets.map((set) => setText(set, exercise?.measure)).join(", ");
+  if (!exercise) return { values, unit: "" };
+  const reps = sets.every(({ value }) => value === 1) ? "rep" : "reps";
+  const unit =
+    // setText puts the unit on each duration.
+    exercise.measure === "duration" ? "" : sets.some(({ weightKg }) => weightKg !== null) ? "kg × reps" : reps;
+  return { values, unit: [unit, exercise.perSide && "each side"].filter(Boolean).join(", ") };
+}
+
+/** Newest first. */
+export function recordOf(docs: StoredDoc[], exerciseId: string) {
+  const exposures = finishedSessions(docs)
+    .map(({ id, body: { startedAt, exercises } }) => ({
+      id,
+      startedAt,
+      sets: exercises.filter((e) => e.exerciseId === exerciseId).flatMap(loggedSets),
+    }))
+    .filter(({ sets }) => sets.length);
+  const load = ({ weightKg }: LoggedSet) => weightKg ?? 0;
+  // Oldest first: in a tie, the first session that reached it wins.
+  const [best] = exposures
+    .toReversed()
+    .flatMap(({ startedAt, sets }) => sets.map((set) => ({ startedAt, set })))
+    .sort((a, b) => load(b.set) - load(a.set) || b.set.value - a.set.value);
+  return { exposures, best };
 }
 
 export function finish(session: Session, library: Exercise[], finishedAt: number): Session {
