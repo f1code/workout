@@ -23,7 +23,13 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
   const session = unfinishedSession(docs);
 
   useEffect(() => {
-    const goHome = () => setScreen("home");
+    const goHome = () => {
+      const sheet = document.querySelector<HTMLDialogElement>("dialog[open]");
+      if (!sheet) return setScreen("home");
+      sheet.close();
+      // Back used up this screen's entry.
+      history.pushState(null, "");
+    };
     addEventListener("popstate", goHome);
     return () => removeEventListener("popstate", goHome);
   }, []);

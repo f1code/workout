@@ -1,5 +1,6 @@
-import { type Ref, useEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import type { Exercise, LoggedSet, Session } from "../core/schema.ts";
+import { HowToButton, HowToSheet } from "./HowTo.tsx";
 import { BackButton, ExerciseGroups, SaveError } from "./Setup.tsx";
 import {
   doseText,
@@ -35,6 +36,7 @@ export function SessionScreen({ docs, session, saveError, finishing, onEdit, onF
   const [current, setCurrent] = useState(() => exercises.find(openCount)?.exerciseId);
   // Here, not in the card: drafts survive its collapse.
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [howTo, setHowTo] = useState<Exercise>();
   const nameRef = useRef<HTMLHeadingElement>(null);
   const finishRef = useRef<HTMLButtonElement>(null);
 
@@ -69,6 +71,8 @@ export function SessionScreen({ docs, session, saveError, finishing, onEdit, onF
           {(row) => {
             const id = row.exerciseId;
             const exercise = docs.find((doc) => doc.kind === "exercise" && doc.body.id === id)!.body as Exercise;
+            const previous = previousLog(docs, id);
+            const badge = !previous.length && <span className="small badge">First time</span>;
             if (id !== current) {
               const logged = loggedCount(row);
               return (
@@ -81,6 +85,7 @@ export function SessionScreen({ docs, session, saveError, finishing, onEdit, onF
                         {logged} of {row.log.length} {row.log.length === 1 ? "set" : "sets"} logged
                       </span>
                     )}
+                    {badge}
                   </button>
                 </li>
               );
@@ -91,7 +96,9 @@ export function SessionScreen({ docs, session, saveError, finishing, onEdit, onF
                 nameRef={nameRef}
                 row={row}
                 exercise={exercise}
-                previous={previousLog(docs, id)}
+                previous={previous}
+                badge={badge}
+                onHowTo={() => setHowTo(exercise)}
                 draftOf={(index) => drafts[`${id}:${index}`] ?? {}}
                 onDraft={(index, draft) => setDrafts((drafts) => ({ ...drafts, [`${id}:${index}`]: draft }))}
                 onLog={(log) => edit(id, log)}
@@ -117,6 +124,7 @@ export function SessionScreen({ docs, session, saveError, finishing, onEdit, onF
           <SaveError error={saveError} />
         </div>
       )}
+      {howTo && <HowToSheet exercise={howTo} onClose={() => setHowTo(undefined)} />}
     </main>
   );
 }
@@ -126,15 +134,19 @@ type CardProps = {
   row: SessionExercise;
   exercise: Exercise;
   previous: SessionExercise["log"];
+  badge: ReactNode;
+  onHowTo: () => void;
   draftOf: (index: number) => Draft;
   onDraft: (index: number, draft: Draft) => void;
   onLog: (log: SessionExercise["log"]) => void;
   onChecked: (log: SessionExercise["log"]) => void;
 };
 
-function ExerciseCard({ nameRef, row, exercise, previous, draftOf, onDraft, onLog, onChecked }: CardProps) {
+function ExerciseCard(props: CardProps) {
+  const { nameRef, row, exercise, previous, badge, onHowTo, draftOf, onDraft, onLog, onChecked } = props;
   const { log } = row;
   const { measure } = exercise;
+  const [firstCue] = exercise.howTo.cues;
   const weighted = measure === "weight_reps";
   const last = log.length - 1;
   const locked = log.length === 1 ? "only one" : log[last] ? "logged" : undefined;
@@ -143,9 +155,13 @@ function ExerciseCard({ nameRef, row, exercise, previous, draftOf, onDraft, onLo
     <li className="card">
       <div>
         <h3 ref={nameRef} tabIndex={-1}>
-          {exercise.name}
+          <HowToButton className="row-toggle how-to-name" onOpen={onHowTo}>
+            {exercise.name}
+          </HowToButton>
         </h3>
         <p className="small muted">{doseText(row, exercise)}</p>
+        {badge}
+        {firstCue && <p className="cue">{firstCue}</p>}
       </div>
       <div>
         <div className={`${rowClass} set-head`}>

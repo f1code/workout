@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
-import type { Session } from "../core/schema.ts";
+import type { Exercise, Session } from "../core/schema.ts";
 import { SessionScreen } from "./Session.tsx";
 import type { StoredDoc } from "./store.ts";
 import { parse } from "./transfer.ts";
@@ -28,11 +28,14 @@ const session = (exercises: Exercises, finishedAt: number | null = null): Sessio
   trainedMinutes: finishedAt && 1,
 });
 
-function render(exercises: Exercises, before: Exercises = []) {
+const cueOf = (id: string) => windsurfCamp.library.find((e) => e.id === id)!.howTo.cues[0];
+
+function render(exercises: Exercises, before: Exercises = [], change = (body: Exercise) => body) {
   const parsed = parse(windsurfCamp);
   if ("problems" in parsed) throw new Error(JSON.stringify(parsed.problems));
   const last = { id: "session:last", kind: "session", body: session(before, 2) };
-  const docs = [...parsed.docs, last].map((doc) => ({ updatedAt: 1, deleted: false, unsent: true, ...doc }) as StoredDoc);
+  const library = parsed.docs.map((doc) => (doc.kind === "exercise" ? { ...doc, body: change(doc.body) } : doc));
+  const docs = [...library, last].map((doc) => ({ updatedAt: 1, deleted: false, unsent: true, ...doc }) as StoredDoc);
   const props = { docs, session: session(exercises), saveError: undefined, finishing: false, onEdit() {}, onFinish() {} };
   // React splits adjacent texts with comments.
   return renderToStaticMarkup(createElement(SessionScreen, props)).replaceAll("<!-- -->", "");
@@ -55,4 +58,29 @@ test("a partly logged session opens its first exercise with open sets", () => {
 
 test("a session without logged sets cannot finish", () => {
   expect(render([exercise("pull-up", [null])])).toMatch(/<button[^>]* disabled=""[^>]*>Finish \(no sets logged\)</);
+});
+
+test("the open card shows its first cue and opens the how-to, a collapsed row does neither", () => {
+  const html = render([exercise("pull-up", [null]), exercise("single-leg-rdl", [null])]);
+  const cues = [...html.matchAll(/<p class="cue">(.*?)<\/p>/g)].map((m) => m[1]);
+  expect(cues).toEqual([cueOf("pull-up")]);
+  const buttons = [...html.matchAll(/(<h3[^>]*>)?<button[^>]*aria-haspopup="dialog"[^>]*>(.*?)<\/button>/g)];
+  expect(buttons.map(([, h3, name]) => [!!h3, name])).toEqual([[true, "Pull-up"]]);
+});
+
+test("an exercise without cues shows no cue line", () => {
+  const html = render([exercise("pull-up", [null])], [], (body) => ({ ...body, howTo: { ...body.howTo, cues: [] } }));
+  expect(html).not.toContain('class="cue"');
+});
+
+test.each([
+  ["never done", [], 2],
+  ["card done before", [exercise("pull-up", [{ value: 5, weightKg: null }])], 1],
+  ["row done before", [exercise("single-leg-rdl", [{ value: 9, weightKg: 12.5 }])], 1],
+  ["planned before, no set logged", [exercise("pull-up", [null])], 2],
+])("first time badge: %s", (_, before, badges) => {
+  const html = render([exercise("pull-up", [null]), exercise("single-leg-rdl", [null])], before);
+  expect(html.match(/First time/g) ?? []).toHaveLength(badges);
+  const card = html.match(/<li class="card">.*?<div class="set-row/s)![0];
+  expect(card.includes("First time")).toBe(!before.some((e) => e.exerciseId === "pull-up" && e.log[0]));
 });

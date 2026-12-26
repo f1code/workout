@@ -127,6 +127,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 **Button.** Min height `--target`, `--stroke` border, `--radius-control`, weight 600.
 - Primary: `--accent` fill, `--on-accent` text, `--accent-edge` border, height `--target-primary`, full width, `--text-l` at 800. One per screen, at the bottom. Session setup keeps it in a sticky bar, Back on its left. Finish follows the last exercise in a session, not sticky, Back on its left: the timer bar takes the bottom edge.
 - Secondary: transparent, `--ink` border and text.
+- Link drawn as a button (Watch video): secondary, no underline.
 - Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Add a set, Remove set.
 - Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
 - Pressed: `scale(0.97)` over `--fast`.
@@ -148,6 +149,19 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Below the rows: Add a set, Remove set (quiet).
 
 **Collapsed exercise row.** Min height 56 px, 1 px `--line` below, name at 600, dose in `--muted` `--text-s`. The dose shows the target, not the range: "3 sets of 8 reps, each side", "3 sets of 30 s". In session setup the row ends in a quiet Remove button; a removed row keeps its place, name crossed out in `--muted`, button "Add back".
+
+**Exercise name.** Underlined = opens the how-to sheet: the setup row (name and dose are one button) and the open card's title, min height `--target`. A removed row keeps underline and line-through. A collapsed session row has no underline: its tap expands the row.
+
+**First cue.** Open card only, under the dose, `--text-m` `--ink`. No cue, no line.
+
+**First time badge.** Session screen, on the card and collapsed rows, until a finished session has logged the exercise. "First time" at `--text-s` 600 `--ink`, no border, no fill.
+
+**How-to sheet.** Native `<dialog>` at the bottom edge, max 30 rem wide, max 85dvh high, `--surface`, top corners `--radius-surface`, backdrop black at 50%.
+- Exercise name, then Setup, Steps, Cues, Mistakes; headings `--text-m` 600. An empty section is left out.
+- Text scrolls. Footer stays: Close, Watch video, both secondary. No yellow: the sheet has no primary action.
+- Close, Esc, a backdrop tap and the back gesture close it; focus returns to the name.
+- Slides in over `--slow`, closes at once.
+- May cover the timer bar.
 
 **Timer bar.** `position: fixed; bottom: 0`, full width, bottom padding `max(var(--space-3), env(safe-area-inset-bottom))`. Reserve its height at the end of the list.
 - Between rests: `--surface`, `--stroke` `--line` top border, one line: session clock left, remaining estimate right, `--text-s` 600.
