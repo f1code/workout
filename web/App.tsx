@@ -427,13 +427,12 @@ function SignOutButton({ db }: { db: IDBDatabase }) {
     setBusy(true);
     try {
       await signOut(db);
+      // Drops what the app holds in memory; without a stored user it opens on sign-in.
+      location.reload();
     } catch (error) {
       setError(error as Error);
       setBusy(false);
-      return;
     }
-    // Drops what the app holds in memory; without a stored user it opens on sign-in.
-    location.reload();
   }
   return (
     <>
