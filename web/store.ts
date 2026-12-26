@@ -62,9 +62,9 @@ export function readAll(db: IDBDatabase): Promise<StoredDoc[]> {
   return result(db.transaction("docs").objectStore("docs").getAll());
 }
 
-export async function put(db: IDBDatabase, change: Change): Promise<StoredDoc> {
+export async function put(db: IDBDatabase, change: Change, updatedAt = Date.now()): Promise<StoredDoc> {
   const tx = db.transaction("docs", "readwrite");
-  const stored = write(tx, { ...change, updatedAt: Date.now(), deleted: false } as Doc);
+  const stored = write(tx, { ...change, updatedAt, deleted: false } as Doc);
   await committed(tx);
   return stored;
 }

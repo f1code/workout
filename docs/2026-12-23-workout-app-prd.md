@@ -136,16 +136,16 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 - L1 M Exercise list in order, current one expanded. Tapping a collapsed row expands it; checking the last set expands the next exercise.
 - L2 M `measure` drives inputs: `weight_reps` (weight + reps), `reps`, `duration`.
 - L3 M Set row: target, previous value, input prefilled with target, check.
-- L4 M Check starts rest timer for `restSec`; ±15 s and skip; ends with sound and vibration. Timer and session clock sit in a fixed bottom bar.
-- L5 M Duration sets: countdown with start/stop; logs actual seconds.
+- L4 M Check starts rest timer for `restSec`, replacing a running rest; ±15 s and skip; no rest at 0 s or without open sets: the check then ends a running rest without a sound. Rest ends with sound and vibration. Timer and session clock sit in a sticky bottom bar. A locked phone or another app in front may mute the sound; the iPhone silent switch does. iPhones do not vibrate.
+- L5 M Duration sets: countdown with start/stop; logs actual seconds. 5 s lead-in before each run. Per side: one start runs both sides, side two as long as side one, and logs one value.
 - L6 M Per-side exercises show "each side".
 - L7 M Add or remove a set.
 - L8 M Per-exercise menu: how-to, swap, skip, favorite, never again.
 - L9 L Add an exercise from the cycle.
 - L10 M Adjust remaining time mid-session ("10 min left", "+10 min"): app trims or extends the remaining list (§7).
 - L11 M Session clock and remaining estimate visible.
-- L12 M Screen stays on.
-- L13 M Session survives app close and resumes on the device that started it. Idle for 12 hours, it closes and keeps the logged sets.
+- L12 M Screen stays on, until 15 min pass without a logged change or a timer.
+- L13 M Session survives app close and resumes on the device that started it. Idle for 12 hours, it closes as of the last change and keeps the logged sets. Without logged sets it stays open; Start overwrites it.
 - L14 M Finish at any point; unfinished exercises count as skipped.
 - L15 M First time on a weighted exercise: weight blank, user enters it.
 
@@ -401,6 +401,7 @@ Decided 2026-12-25; see `docs/adr/`. Hosting (image, Dokku app) ships with the M
 - Storage: one `docs` table. Envelope `{id, kind, body, updatedAt, deleted}`, server adds `user_id`, `seq`; every query filters on `user_id`. Kinds: `profile`, `exercise` (holds favorite and ban), `cycle`, `prescription`, `session`, `feedback`.
 - Sync: push changed docs, pull `seq > cursor`; on app open, on `online`, after session finish. A running session stays local until finished; export omits it too.
 - Session doc keeps pick input `{state, now, seed, pickerVersion}` and its trained minutes; `state` is `{cycleId, cyclePosition, minutes}`: references, no snapshot; each logged exercise keeps its `restSec`, so trained minutes stay computable after a revision drops the prescription. `trainedMinutes` is null until `finishedAt` is set, then frozen. Each exercise has `log`: one `{value, weightKg}` per set row, null = not logged; `value` is reps or seconds, `weightKg` is null without weight. Feedback doc keeps a full replay snapshot.
+- The running timer sits in `localStorage`, tagged with the session's `startedAt`; it never syncs.
 - Three LLM operations share one schema: generate (with optional question round), revise, request exercise. Server builds the prompt, calls the model, lints, retries (P6) and enforces allowlist and limits (P9, E10).
 - LLM operations run as jobs, detached from the request: POST returns a job id, client polls (P3). Dokku nginx cuts requests at 60 s (`proxy-read-timeout`; GradeBee task 200). Pending proposals live in a `jobs` table outside `docs`, so a rejected one leaves nothing (P8).
 - LLM prod: Messages API, `claude-opus-5-6`, structured output; org needs 30-day data retention.

@@ -10,6 +10,7 @@ import {
   lastMinutes,
   libraryOf,
   liveCycle,
+  minutesLeft,
   nextOpen,
   parseMinutes,
   parseSet,
@@ -253,4 +254,16 @@ test("trained minutes are null exactly while the session is unfinished", () => {
   expect(valid({ finishedAt: 9, trainedMinutes: 0 })).toBe(true);
   expect(valid({ finishedAt: 9 })).toBe(false);
   expect(valid({ trainedMinutes: 3 })).toBe(false);
+});
+
+test("minutes left count open sets, and setup until the first logged set", () => {
+  const docs = fixtureDocs();
+  const left = (...exercises: SessionExercise[]) =>
+    minutesLeft({ ...start(docs).change.body, exercises }, libraryOf(docs));
+  // Pull-up set: 8 reps × 3 s + 60 s rest. Setup: 45 s.
+  const open = [null, null, null, null, null];
+  expect(left(row("pull-up", open))).toBe(Math.round((5 * 84 + 45) / 60));
+  expect(left(row("pull-up", [set(3), ...open]))).toBe((5 * 84) / 60);
+  expect(left({ ...row("pull-up", [set(8), null]), restSec: 0 })).toBe(1);
+  expect(left(row("pull-up", [set(8)]))).toBeUndefined();
 });

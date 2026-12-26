@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import type { Exercise, Session } from "../core/schema.ts";
 import { SessionScreen } from "./Session.tsx";
+import type { Timer } from "./timer.ts";
 import type { StoredDoc } from "./store.ts";
 import { parse } from "./transfer.ts";
 
@@ -30,13 +31,28 @@ const session = (exercises: Exercises, finishedAt: number | null = null): Sessio
 
 const cueOf = (id: string) => windsurfCamp.library.find((e) => e.id === id)!.howTo.cues[0];
 
-function render(exercises: Exercises, before: Exercises = [], change = (body: Exercise) => body) {
+type Over = { saveError?: string; finishing?: boolean; timer?: Timer };
+
+function render(exercises: Exercises, before: Exercises = [], over: Over = {}, change = (body: Exercise) => body) {
   const parsed = parse(windsurfCamp);
   if ("problems" in parsed) throw new Error(JSON.stringify(parsed.problems));
   const last = { id: "session:last", kind: "session", body: session(before, 2) };
   const library = parsed.docs.map((doc) => (doc.kind === "exercise" ? { ...doc, body: change(doc.body) } : doc));
   const docs = [...library, last].map((doc) => ({ updatedAt: 1, deleted: false, unsent: true, ...doc }) as StoredDoc);
-  const props = { docs, session: session(exercises), saveError: undefined, finishing: false, onEdit() {}, onFinish() {} };
+  const props = {
+    docs,
+    session: session(exercises),
+    updatedAt: 1,
+    timer: undefined,
+    now: 65_001,
+    saveError: undefined,
+    finishing: false,
+    onLog() {},
+    onTimer() {},
+    onStop() {},
+    onFinish() {},
+    ...over,
+  };
   // React splits adjacent texts with comments.
   return renderToStaticMarkup(createElement(SessionScreen, props)).replaceAll("<!-- -->", "");
 }
@@ -69,7 +85,7 @@ test("the open card shows its first cue and opens the how-to, a collapsed row do
 });
 
 test("an exercise without cues shows no cue line", () => {
-  const html = render([exercise("pull-up", [null])], [], (body) => ({ ...body, howTo: { ...body.howTo, cues: [] } }));
+  const html = render([exercise("pull-up", [null])], [], {}, (body) => ({ ...body, howTo: { ...body.howTo, cues: [] } }));
   expect(html).not.toContain('class="cue"');
 });
 
@@ -83,4 +99,32 @@ test.each([
   expect(html.match(/First time/g) ?? []).toHaveLength(badges);
   const card = html.match(/<li class="card">.*?<div class="set-row/s)![0];
   expect(card.includes("First time")).toBe(!before.some((e) => e.exerciseId === "pull-up" && e.log[0]));
+});
+
+test("a finishing session locks its list; a save error shows above the clock", () => {
+  const sets = [exercise("pull-up", [{ value: 5, weightKg: null }, null])];
+  expect(render(sets)).not.toContain("inert");
+  expect(render(sets, [], { finishing: true })).toContain('<div class="contents" inert="">');
+  expect(render(sets, [], { saveError: "disk full" })).toMatch(/role="alert">Could not save.*disk full.*1:05/);
+});
+
+const carry = [exercise("suitcase-carry", [{ value: 30, weightKg: null }, null, null])];
+
+test("a duration card starts its first open set, unless a countdown runs", () => {
+  expect(render(carry)).toContain(">Start set 2<");
+  expect(render(carry, [], { timer: { kind: "rest", endsAt: 70_000 } })).toContain(">Start set 2<");
+  expect(render([exercise("pull-up", [null])])).not.toContain("Start set");
+
+  const work = { kind: "work", exerciseId: "suitcase-carry", index: 1, seconds: 30, side: 2, startsAt: 60_001 } as const;
+  const html = render(carry, [], { timer: work });
+  expect(html).not.toContain("Start set");
+  expect(html).toContain("Set 2, second side");
+  expect(html).toMatch(/role="timer">0:25</);
+});
+
+test("the rest bar counts down, with buttons to shift and skip", () => {
+  const html = render(carry, [], { timer: { kind: "rest", endsAt: 155_001 } });
+  expect(html).toMatch(/<p>Rest<\/p><p class="num" role="timer">1:30</);
+  const buttons = html.slice(html.indexOf('role="timer"')).matchAll(/<button[^>]*>([^<]*)</g);
+  expect([...buttons].map((m) => m[1])).toEqual(["−15 s", "+15 s", "Skip"]);
 });

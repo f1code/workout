@@ -1,11 +1,13 @@
-import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import { type FocusEvent, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import type { Exercise, LoggedSet, Session } from "../core/schema.ts";
 import { HowToButton, HowToSheet } from "./HowTo.tsx";
 import { BackButton, ExerciseGroups, SaveError } from "./Setup.tsx";
 import {
   doseText,
   hasLoggedSets,
+  libraryOf,
   loggedCount,
+  minutesLeft,
   nextOpen,
   openCount,
   parseSet,
@@ -15,9 +17,12 @@ import {
   type SetTexts,
   setText,
   textsOf,
-  withLog,
 } from "./session.ts";
 import type { StoredDoc } from "./store.ts";
+import { TimerBar } from "./TimerBar.tsx";
+import { startWork, type Timer } from "./timer.ts";
+
+const SCREEN_ON_MS = 15 * 60 * 1000;
 
 /** `texts`: set once the user types. `tried`: the user checked the row with an invalid value. */
 type Draft = { texts?: SetTexts; tried?: boolean };
@@ -25,13 +30,20 @@ type Draft = { texts?: SetTexts; tried?: boolean };
 type SessionProps = {
   docs: StoredDoc[];
   session: Session;
+  /** Last logged change. */
+  updatedAt: number;
+  timer: Timer | undefined;
+  now: number;
   saveError: string | undefined;
   finishing: boolean;
-  onEdit: (session: Session) => void;
+  onLog: (exerciseId: string, log: SessionExercise["log"]) => void;
+  onTimer: (timer: Timer | undefined) => void;
+  onStop: () => void;
   onFinish: () => void;
 };
 
-export function SessionScreen({ docs, session, saveError, finishing, onEdit, onFinish }: SessionProps) {
+export function SessionScreen(props: SessionProps) {
+  const { docs, session, updatedAt, timer, now, saveError, finishing, onLog, onTimer, onStop, onFinish } = props;
   const { exercises } = session;
   const [current, setCurrent] = useState(() => exercises.find(openCount)?.exerciseId);
   // Here, not in the card: drafts survive its collapse.
@@ -40,19 +52,26 @@ export function SessionScreen({ docs, session, saveError, finishing, onEdit, onF
   const nameRef = useRef<HTMLHeadingElement>(null);
   const finishRef = useRef<HTMLButtonElement>(null);
 
-  const lastCurrent = useRef(current);
-  // The control that held focus is gone. The name, not an input: no keyboard pop-up.
-  useEffect(() => {
-    if (current === lastCurrent.current) return;
-    lastCurrent.current = current;
-    (current ? nameRef : finishRef).current!.focus();
-  }, [current]);
+  useScreenOn(!!timer || now - updatedAt < SCREEN_ON_MS);
 
-  function edit(exerciseId: string, log: SessionExercise["log"]) {
-    const next = withLog(session, exerciseId, log);
-    onEdit(next);
-    return next;
-  }
+  const currentRow = exercises.find((e) => e.exerciseId === current);
+  const open = currentRow ? openCount(currentRow) : 0;
+  const lastCard = useRef({ current, open });
+  useEffect(() => {
+    const last = lastCard.current;
+    lastCard.current = { current, open };
+    if (current && current === last.current && last.open && !open) setCurrent(nextOpen(exercises, current));
+  }, [current, open]);
+
+  const focused = useRef<Element>(undefined);
+  const lastCurrent = useRef(current);
+  // The name, not an input: no keyboard pop-up.
+  useEffect(() => {
+    // Safari focuses no tapped button, so a new card counts too.
+    const lost = current !== lastCurrent.current || focused.current?.isConnected === false;
+    lastCurrent.current = current;
+    if (lost && document.activeElement === document.body) (nameRef.current ?? finishRef.current!).focus();
+  });
 
   function finish() {
     if (finishing) return;
@@ -63,7 +82,11 @@ export function SessionScreen({ docs, session, saveError, finishing, onEdit, onF
 
   const hasLog = hasLoggedSets(session);
   return (
-    <main>
+    <main
+      onFocus={(event: FocusEvent) => (focused.current = event.target)}
+      // React reports no blur when it removes the focused control.
+      onBlur={() => (focused.current = undefined)}
+    >
       <h1 tabIndex={-1}>Session</h1>
       {/* Inert: an edit saved after the finish would reopen the session. */}
       <div className="contents" inert={finishing}>
@@ -101,11 +124,13 @@ export function SessionScreen({ docs, session, saveError, finishing, onEdit, onF
                 onHowTo={() => setHowTo(exercise)}
                 draftOf={(index) => drafts[`${id}:${index}`] ?? {}}
                 onDraft={(index, draft) => setDrafts((drafts) => ({ ...drafts, [`${id}:${index}`]: draft }))}
-                onLog={(log) => edit(id, log)}
-                onChecked={(log) => {
-                  const next = edit(id, log);
-                  if (!log.includes(null)) setCurrent(nextOpen(next.exercises, id));
-                }}
+                onLog={(log) => onLog(id, log)}
+                onStart={
+                  timer?.kind === "work"
+                    ? undefined
+                    : (index, seconds) =>
+                        onTimer(startWork({ exerciseId: id, index, seconds }, exercise.perSide, Date.now()))
+                }
               />
             );
           }}
@@ -119,14 +144,50 @@ export function SessionScreen({ docs, session, saveError, finishing, onEdit, onF
           </button>
         </div>
       </div>
-      {saveError && (
-        <div className="actions actions-sticky">
-          <SaveError error={saveError} />
-        </div>
-      )}
+      <div className="session-bar">
+        {saveError && (
+          <div className="session-error">
+            <SaveError error={saveError} />
+          </div>
+        )}
+        <TimerBar
+          startedAt={session.startedAt}
+          minutesLeft={minutesLeft(session, libraryOf(docs))}
+          timer={timer}
+          now={now}
+          inert={finishing}
+          onTimer={onTimer}
+          onStop={onStop}
+        />
+      </div>
       {howTo && <HowToSheet exercise={howTo} onClose={() => setHowTo(undefined)} />}
     </main>
   );
+}
+
+function useScreenOn(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    let lock: WakeLockSentinel | undefined;
+    let ended = false;
+    async function request() {
+      if (document.visibilityState !== "visible") return;
+      try {
+        lock = await navigator.wakeLock.request("screen");
+        if (ended) await lock.release();
+      } catch {
+        // Unsupported, or refused on low battery.
+      }
+    }
+    void request();
+    // The browser drops the lock when the app goes to the back.
+    document.addEventListener("visibilitychange", request);
+    return () => {
+      ended = true;
+      document.removeEventListener("visibilitychange", request);
+      void lock?.release();
+    };
+  }, [on]);
 }
 
 type CardProps = {
@@ -139,11 +200,12 @@ type CardProps = {
   draftOf: (index: number) => Draft;
   onDraft: (index: number, draft: Draft) => void;
   onLog: (log: SessionExercise["log"]) => void;
-  onChecked: (log: SessionExercise["log"]) => void;
+  /** Undefined while a countdown runs. */
+  onStart: ((index: number, seconds: number) => void) | undefined;
 };
 
 function ExerciseCard(props: CardProps) {
-  const { nameRef, row, exercise, previous, badge, onHowTo, draftOf, onDraft, onLog, onChecked } = props;
+  const { nameRef, row, exercise, previous, badge, onHowTo, draftOf, onDraft, onLog, onStart } = props;
   const { log } = row;
   const { measure } = exercise;
   const [firstCue] = exercise.howTo.cues;
@@ -151,6 +213,16 @@ function ExerciseCard(props: CardProps) {
   const last = log.length - 1;
   const locked = log.length === 1 ? "only one" : log[last] ? "logged" : undefined;
   const rowClass = weighted ? "set-row set-row-weight" : "set-row";
+  const textsAt = (index: number) => draftOf(index).texts ?? prefill(row, previous, index);
+  const markInvalid = (index: number) => onDraft(index, { ...draftOf(index), tried: true });
+  const next = log.indexOf(null);
+
+  function startNext() {
+    const { value } = parseSet(textsAt(next), measure);
+    if (value === undefined) markInvalid(next);
+    else onStart!(next, value);
+  }
+
   return (
     <li className="card">
       <div>
@@ -180,14 +252,14 @@ function ExerciseCard(props: CardProps) {
                 number={index + 1}
                 measure={measure}
                 previous={before ? setText(before, measure) : "–"}
-                texts={set ? textsOf(set) : (draftOf(index).texts ?? prefill(row, previous, index))}
+                texts={set ? textsOf(set) : textsAt(index)}
                 tried={!!draftOf(index).tried}
                 checked={!!set}
                 onType={(texts) => onDraft(index, { ...draftOf(index), texts })}
-                onInvalid={() => onDraft(index, { ...draftOf(index), tried: true })}
+                onInvalid={() => markInvalid(index)}
                 onCheck={(set) => {
                   onDraft(index, {});
-                  onChecked(log.with(index, set));
+                  onLog(log.with(index, set));
                 }}
                 onUncheck={() => {
                   onDraft(index, { texts: textsOf(set!) });
@@ -198,6 +270,11 @@ function ExerciseCard(props: CardProps) {
           })}
         </ol>
       </div>
+      {measure === "duration" && onStart && next >= 0 && (
+        <button className="btn" onClick={startNext}>
+          Start set {next + 1}
+        </button>
+      )}
       <div className="card-actions">
         <button className="btn btn-quiet" onClick={() => onLog([...log, null])}>
           Add a set

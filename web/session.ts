@@ -1,10 +1,11 @@
-import { cyclePosition as sumPosition, trainedMinutes as estimateTrained } from "../core/estimate.ts";
+import { cyclePosition as sumPosition, estimateSeconds, trainedMinutes as estimateTrained } from "../core/estimate.ts";
 import type { HistorySession, PickedExercise, PickedSession, PickInput } from "../core/picker.ts";
 import { type Exercise, LoggedSet, type Session, SessionMinutes } from "../core/schema.ts";
 import type { Change, StoredDoc } from "./store.ts";
 
 export type CycleDoc = Extract<StoredDoc, { kind: "cycle" }>;
 export type SessionDoc = Extract<StoredDoc, { kind: "session" }>;
+export type SessionChange = Extract<Change, { kind: "session" }>;
 export type SessionExercise = Session["exercises"][number];
 type Log = SessionExercise["log"];
 
@@ -94,7 +95,7 @@ type Start = {
 };
 
 /** Overwrites an unfinished session, unless it has logged sets. */
-export function sessionChange({ docs, cycleId, input, picked, removed, startedAt }: Start): Change {
+export function sessionChange({ docs, cycleId, input, picked, removed, startedAt }: Start): SessionChange {
   const { cycle, cyclePosition, minutes, now, seed } = input;
   const restSec = new Map(cycle.prescriptions.map((p) => [p.exerciseId, p.restSec]));
   const body: Session = {
@@ -125,6 +126,17 @@ export function doseText(
 export const loggedCount = (exercise: SessionExercise) => loggedSets(exercise).length;
 
 export const openCount = (exercise: SessionExercise) => exercise.log.length - loggedCount(exercise);
+
+/** Whole minutes for the open sets, at least 1. Undefined without open sets. */
+export function minutesLeft({ exercises }: Session, library: Exercise[]): number | undefined {
+  if (!exercises.some(openCount)) return;
+  const seconds = exercises.reduce((sum, row) => {
+    const exercise = library.find(({ id }) => id === row.exerciseId)!;
+    const estimate = (sets: number) => (sets ? estimateSeconds(exercise, row, sets, row.target) : 0);
+    return sum + estimate(row.log.length) - estimate(loggedCount(row));
+  }, 0);
+  return Math.max(1, Math.round(seconds / 60));
+}
 
 export function withLog(session: Session, exerciseId: string, log: Log): Session {
   return { ...session, exercises: session.exercises.map((e) => (e.exerciseId === exerciseId ? { ...e, log } : e)) };

@@ -5,8 +5,32 @@ import type { Session } from "../core/schema.ts";
 import { ReloadButton } from "./ReloadButton.tsx";
 import { SessionScreen } from "./Session.tsx";
 import { SaveError, Setup } from "./Setup.tsx";
-import { finish, hasLoggedSets, libraryOf, liveCycle, positionIn, type SessionDoc, unfinishedSession } from "./session.ts";
-import { type Change, type CycleBody, importDocs, put, readAll, type StoredDoc } from "./store.ts";
+import {
+  finish,
+  hasLoggedSets,
+  libraryOf,
+  liveCycle,
+  loggedCount,
+  positionIn,
+  type SessionChange,
+  unfinishedSession,
+} from "./session.ts";
+import { type CycleBody, importDocs, put, readAll, type StoredDoc } from "./store.ts";
+import {
+  applyStep,
+  beepsAt,
+  closesAt,
+  loadTimer,
+  logSets,
+  type Run,
+  resumeSound,
+  saveTimer,
+  signal,
+  stepAt,
+  stopWork,
+  type Timer,
+  unlockSound,
+} from "./timer.ts";
 import { type Parsed, parse, parseText, type Problem, toBackup } from "./transfer.ts";
 
 const PHASE_LABELS = { base: "Base", build: "Build", peak: "Peak" };
@@ -21,6 +45,54 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
   const [finishing, setFinishing] = useState(false);
   const cycle = liveCycle(docs);
   const session = unfinishedSession(docs);
+  const [timer, setTimer] = useState(() => loadTimer(session?.body));
+  const [now, setNow] = useState(Date.now);
+  /** When the app last came to the front. */
+  const [shownAt, setShownAt] = useState(now);
+  const run = session && { doc: session, timer };
+  /** Resolves to false while the device misses a change: a failed finish leaves it complete. */
+  const setsSaved = useRef(Promise.resolve(true));
+
+  useEffect(() => {
+    const show = () => {
+      if (document.visibilityState !== "visible") return;
+      resumeSound();
+      setNow(Date.now());
+      setShownAt(Date.now());
+    };
+    document.addEventListener("visibilitychange", show);
+    addEventListener("click", unlockSound);
+    return () => {
+      document.removeEventListener("visibilitychange", show);
+      removeEventListener("click", unlockSound);
+    };
+  }, []);
+
+  const ticking = !!session && (!!timer || screen === "session");
+  useEffect(() => {
+    if (!ticking) return;
+    const interval = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(interval);
+  }, [ticking]);
+
+  const lastTick = useRef(now);
+  // Not in the interval: its closure would drop sets checked since it started.
+  useEffect(() => {
+    const last = lastTick.current;
+    lastTick.current = now;
+    if (!timer || finishing) return;
+    const beeps = beepsAt(timer, last, now);
+    if (beeps) signal(beeps);
+    const step = stepAt(timer, now);
+    if (step) update(applyStep(run!, step));
+  }, [now, timer, finishing]);
+
+  // Not on every tick: a failed save would retry without end.
+  useEffect(() => {
+    if (!run || finishing) return;
+    const finishedAt = closesAt(run, shownAt);
+    if (finishedAt !== undefined) void finishSession(finishedAt);
+  }, [shownAt, timer]);
 
   useEffect(() => {
     const goHome = () => {
@@ -46,22 +118,27 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
 
   function open(screen: Screen) {
     history.pushState(null, "");
+    if (screen === "setup") setSaveError(undefined);
+    setNow(Date.now());
     setScreen(screen);
   }
 
   const store = (saved: StoredDoc) => setDocs((docs) => [...docs.filter(({ id }) => id !== saved.id), saved]);
 
-  async function start(change: Change) {
-    const saved = await put(db, change);
-    store(saved);
+  async function start({ id, body }: SessionChange) {
+    // A second failure must show, and be announced, again.
     setSaveError(undefined);
+    const saved = await save(id, body);
+    if (!saved) return;
+    setsSaved.current = Promise.resolve(true);
+    store(saved);
     // The session takes over setup's history entry. The user may have gone back during the save.
     setScreen((screen) => (screen === "setup" ? "session" : screen));
   }
 
-  async function save(id: string, body: Session) {
+  async function save(id: string, body: Session, updatedAt?: number) {
     try {
-      const saved = await put(db, { id, kind: "session", body });
+      const saved = await put(db, { id, kind: "session", body }, updatedAt);
       setSaveError(undefined);
       return saved;
     } catch (error) {
@@ -69,41 +146,62 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
     }
   }
 
-  function edit(doc: SessionDoc, body: Session) {
-    // Before the save: the next tap builds on this body.
-    store({ ...doc, body });
-    void save(doc.id, body);
+  function changeTimer(next: Timer | undefined) {
+    const { body } = session!;
+    setTimer(next);
+    setNow(Date.now());
+    // After the session: a reload must not find the rest without its set.
+    void setsSaved.current.then((saved) => saved && saveTimer(body, next));
   }
 
-  async function finishSession({ id, body }: SessionDoc) {
-    const finished = finish(body, libraryOf(docs), Date.now());
+  function update({ doc, timer: next }: Run) {
+    // A save after the finish would reopen the session.
+    if (finishing) return;
+    if (doc !== session) {
+      // Before the save: the next tap builds on this body.
+      store(doc);
+      setsSaved.current = save(doc.id, doc.body, doc.updatedAt).then(Boolean);
+    }
+    changeTimer(next);
+  }
+
+  async function finishSession(finishedAt: number) {
+    const { id, body } = session!;
+    const finished = finish(body, libraryOf(docs), finishedAt);
     setFinishing(true);
     const saved = await save(id, finished);
     setFinishing(false);
     if (!saved) return;
     store(saved);
+    changeTimer(undefined);
     // The user may have gone back during the save.
     if (lastShown.current === "session") history.back();
   }
 
   if (!cycle) return <NoCycle db={db} onImported={setDocs} />;
-  if (screen === "setup") return <Setup docs={docs} cycle={cycle} onStart={start} />;
-  if (screen === "session" && session) {
+  if (screen === "setup") return <Setup docs={docs} cycle={cycle} saveError={saveError} onStart={start} />;
+  if (screen === "session" && run) {
     return (
       <SessionScreen
         docs={docs}
-        session={session.body}
+        session={run.doc.body}
+        updatedAt={run.doc.updatedAt}
+        timer={timer}
+        now={now}
         saveError={saveError}
         finishing={finishing}
-        onEdit={(body) => edit(session, body)}
-        onFinish={() => finishSession(session)}
+        onLog={(...change) => update(logSets(run, ...change, Date.now()))}
+        onTimer={changeTimer}
+        onStop={() => timer?.kind === "work" && update(applyStep(run, stopWork(timer, Date.now())))}
+        onFinish={() => finishSession(Date.now())}
       />
     );
   }
-  const resumable = session && hasLoggedSets(session.body);
+  const resumable = session && (hasLoggedSets(session.body) || timer);
   return (
     <Home db={db} cycle={cycle.body} position={positionIn(docs, cycle.id)}>
       {saveError && <SaveError error={saveError} />}
+      {resumable && <ResumeBanner session={session.body} />}
       <button className="btn btn-primary" onClick={() => open(resumable ? "session" : "setup")}>
         {resumable ? "Resume workout" : "Start workout"}
       </button>
@@ -111,9 +209,23 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
   );
 }
 
+function ResumeBanner({ session: { exercises, startedAt } }: { session: Session }) {
+  const logged = exercises.reduce((sum, e) => sum + loggedCount(e), 0);
+  const sets = exercises.reduce((sum, e) => sum + e.log.length, 0);
+  const started = new Date(startedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return (
+    <div>
+      <p className="row-name">Session in progress</p>
+      <p className="small muted">
+        {logged} of {sets} {sets === 1 ? "set" : "sets"} logged, started {started}
+      </p>
+    </div>
+  );
+}
+
 type HomeProps = { db: IDBDatabase; cycle: CycleBody; position: number; children: ReactNode };
 
-/** `children`: save error and primary button. */
+/** `children`: save error, resume banner and primary button. */
 function Home({ db, cycle, position, children }: HomeProps) {
   return (
     <main>
