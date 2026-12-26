@@ -53,12 +53,13 @@ describe("tier 1", () => {
         const shown: string[][] = [];
         let latest = session;
         return [1, 2, 3].flatMap((n) => {
+          const at = `${name}, seed ${seed}, session ${i + 1}, reshuffle ${n}`;
           shown.push(latest.exercises.filter(isMain).map((e) => e.exerciseId));
           const reshuffle = { ...input, seed: input.seed + n * 1_000_000, shown: [...shown] };
           latest = pick(reshuffle);
-          expect(pick(structuredClone(reshuffle))).toEqual(latest);
+          expect(pick(reshuffle), at).toEqual(latest);
           return checkSession({ input: reshuffle, session: latest }).map(
-            ({ rule, message }) => `${name}, seed ${seed}, session ${i + 1}, reshuffle ${n}: ${rule}: ${message}`,
+            ({ rule, message }) => `${at}: ${rule}: ${message}`,
           );
         });
       }),
