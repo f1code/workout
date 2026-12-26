@@ -16,7 +16,6 @@ import {
   stopWork,
   type Run,
   type Timer,
-  timerAfterLog,
   timerLabel,
 } from "./timer.ts";
 
@@ -71,22 +70,33 @@ test("rest shifts by 15 s and ends when shifted past zero", () => {
   expect(shiftRest(15_000, -15, 0)).toBeUndefined();
 });
 
-test("a check starts rest, unless the exercise has none or no set is open", () => {
-  const after = (state: Session) => timerAfterLog(rest(1), state, "row", true, 1_000);
-  expect(after(session({ row: [set, null] }))).toEqual(rest(61_000));
-  expect(after(session({ row: [set, null] }, 0))).toBeUndefined();
-  expect(after(session({ row: [set] }))).toBeUndefined();
-  expect(timerAfterLog(rest(1), session({ row: [null, null] }), "row", false, 1_000)).toEqual(rest(1));
+const docOf = (body: Session, updatedAt = 0) => ({ updatedAt, body }) as SessionDoc;
+
+test("a check starts rest, or ends it when the exercise has none or no set is open", () => {
+  const after = (logs: Record<string, Log>, log: Log, restSec?: number) =>
+    logSets({ doc: docOf(session(logs, restSec)), timer: rest(5) }, "row", log, 1_000).timer;
+  expect(after({ row: [null, null] }, [set, null])).toEqual(rest(61_000));
+  expect(after({ row: [null, null] }, [set, null], 0)).toBeUndefined();
+  expect(after({ row: [set, null] }, [set, set])).toBeUndefined();
+  expect(after({ row: [set, null], plank: [null] }, [set, set])).toEqual(rest(61_000));
+});
+
+test("uncheck, Add and Remove set keep the rest", () => {
+  const doc = docOf(session({ row: [set, null] }));
+  const after = (log: Log) => logSets({ doc, timer: rest(5) }, "row", log, 1_000).timer;
+  expect(after([null, null])).toEqual(rest(5));
+  expect(after([set, null, null])).toEqual(rest(5));
+  expect(after([set])).toEqual(rest(5));
 });
 
 test("a countdown outlives changes to other sets only", () => {
   const timer = work();
-  const after = (plank: Log, exerciseId: string, checked: boolean) =>
-    timerAfterLog(timer, session({ plank, row: [set, null] }), exerciseId, checked, 1_000);
-  expect(after([null, null], "row", true)).toBe(timer);
-  expect(after([set, null], "plank", true)).toBe(timer);
-  expect(after([null, set], "plank", true)).toEqual(rest(61_000));
-  expect(after([null], "plank", false)).toBeUndefined();
+  const doc = docOf(session({ plank: [null, null], row: [null, null] }));
+  const after = (exerciseId: string, log: Log) => logSets({ doc, timer }, exerciseId, log, 1_000).timer;
+  expect(after("row", [set, null])).toBe(timer);
+  expect(after("plank", [set, null])).toBe(timer);
+  expect(after("plank", [null, set])).toEqual(rest(61_000));
+  expect(after("plank", [null])).toBeUndefined();
 });
 
 /** As the app does on open: one step per render, then the idle check. */
@@ -112,24 +122,10 @@ test("a countdown that ended while the app was closed logs its set, then the idl
 });
 
 test("12 hours after the last change a session closes", () => {
-  const { doc } = applyStep(
-    { doc: { updatedAt: 0, body: session({ plank: [null, null] }) } as SessionDoc, timer: work() },
-    { at: 7_000, seconds: 30 },
-  );
+  const run = { doc: docOf(session({ plank: [null, set] }), 7_000), timer: undefined };
   const later = 7_000 + 12 * 3_600_000;
-  expect(closesAt({ doc, timer: undefined }, later - 1)).toBeUndefined();
-  expect(closesAt({ doc, timer: undefined }, later)).toBe(7_000);
-});
-
-test("only a check starts rest; uncheck, Add and Remove set keep the timer", () => {
-  const doc = { updatedAt: 0, body: session({ row: [set, null] }) } as SessionDoc;
-  const after = (log: Log) => logSets({ doc, timer: rest(5) }, "row", log, 1_000).timer;
-  expect(after([null, null])).toEqual(rest(5));
-  expect(after([set, null, null])).toEqual(rest(5));
-  expect(after([set])).toEqual(rest(5));
-  expect(logSets({ doc, timer: undefined }, "row", [set, set], 1_000).timer).toBeUndefined();
-  const open = { ...doc, body: session({ row: [null, null] }) };
-  expect(logSets({ doc: open, timer: rest(5) }, "row", [set, null], 1_000).timer).toEqual(rest(61_000));
+  expect(closesAt(run, later - 1)).toBeUndefined();
+  expect(closesAt(run, later)).toBe(7_000);
 });
 
 test("one beep at the start of a run, two at zero, none when late", () => {
