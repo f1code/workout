@@ -1,8 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { fixedLength, simulate } from "../harness/simulate.ts";
 import windsurfCamp from "./fixtures/windsurf-camp.json" with { type: "json" };
-import { type HistorySession, pick, type PickedSession, PICKER_VERSION, type PickInput } from "./picker.ts";
-import { CycleFile, type Exercise, type Prescription } from "./schema.ts";
+import {
+  adjust, type HistorySession, pick, type PickedSession, PICKER_VERSION, type PickInput, swapCandidates,
+} from "./picker.ts";
+import { CycleFile, type Exercise, isMain, type Prescription, type Session } from "./schema.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2027, 0, 1);
@@ -46,7 +48,7 @@ test.each([
 type Spec = Partial<Prescription> & Pick<Exercise, "id" | "pattern"> & Partial<Pick<Exercise, "favorite" | "ban">>;
 
 /** Default 15 min: budget 900 s, main time 600 s. Each exercise: 1 set of 155 s without rest, so 200 s with setup, unless its spec says otherwise. */
-function pickFrom(specs: Spec[], input: Partial<PickInput> = {}, slotWeights = {}) {
+function inputFrom(specs: Spec[], input: Partial<PickInput> = {}, slotWeights = {}): PickInput {
   const file = CycleFile.parse({
     profile: fixture.profile,
     library: specs.map(({ id, pattern, favorite = false, ban = null }) => ({
@@ -63,10 +65,11 @@ function pickFrom(specs: Spec[], input: Partial<PickInput> = {}, slotWeights = {
       })),
     },
   });
-  return pick({ ...base, minutes: 15, ...file, ...input });
+  return { ...base, minutes: 15, ...file, ...input };
 }
-const ids = (session: PickedSession) => session.exercises.map((e) => e.exerciseId);
-const setsById = (session: PickedSession) => Object.fromEntries(session.exercises.map((e) => [e.exerciseId, e.sets]));
+const pickFrom = (...args: Parameters<typeof inputFrom>) => pick(inputFrom(...args));
+const ids = (session: Pick<PickedSession, "exercises">) => session.exercises.map((e) => e.exerciseId);
+const setsById = (session: Pick<PickedSession, "exercises">) => Object.fromEntries(session.exercises.map((e) => [e.exerciseId, e.sets]));
 /** The default slot sets off no recovery guard. */
 const done = (
   exerciseId: string, daysAgo: number, sets = [75], slot: Prescription["slot"] = "accessory",
@@ -319,4 +322,371 @@ test("a small pool gives a shorter session and its true estimate; other phases s
   expect(ids(session)).toEqual(["a", "b"]);
   expect(session.exercises[0]).toMatchObject({ slot: "strength", sets: 1, target: 155, estimatedSeconds: 200 });
   expect(session.estimatedSeconds).toBe(400);
+});
+
+describe("reshuffle", () => {
+  const seconds: [number, number] = [555, 555];
+  const pair = (changes: Partial<Spec> = {}): Spec[] => [
+    { id: "a", pattern: "squat", seconds, ...changes },
+    { id: "b", pattern: "hinge", seconds, ...changes },
+  ];
+
+  test("halves the staleness of a rotating exercise once per showing", () => {
+    const specs = pair();
+    const history = [done("a", 13), done("b", 5)];
+    const shown = (...ids_: string[][]) => ids(pickFrom(specs, { history, shown: ids_ }));
+    expect(shown()).toEqual(["a"]);
+    // 6.5 days against 5; the empty last proposal keeps the fallback out.
+    expect(shown(["a"], [])).toEqual(["a"]);
+    expect(shown(["a"], ["a"], [])).toEqual(["b"]);
+  });
+
+  test("halves days since last done of an anchor", () => {
+    const history = [done("a", 9), done("b", 5)];
+    expect(ids(pickFrom(pair({ anchor: true }), { history }))).toEqual(["a"]);
+    expect(ids(pickFrom(pair({ anchor: true }), { history, shown: [["a"], []] }))).toEqual(["b"]);
+  });
+
+  test("brings in a new main exercise where halving alone does not", () => {
+    const history = [done("a", 100), done("b", 1)];
+    for (const anchor of [false, true]) {
+      expect(ids(pickFrom(pair({ anchor }), { history, shown: [["a"], []] }))).toEqual(["a"]);
+      expect(ids(pickFrom(pair({ anchor }), { history, shown: [["a"]] }))).toEqual(["b"]);
+    }
+  });
+
+  test("the new one precedes requested exercises, overrides pattern and health hold, and gives way where it does not fit", () => {
+    const [a, b] = pair() as [Spec, Spec];
+    const history = [done("b", 1)];
+    expect(ids(pickFrom([{ ...a, source: "requested" }, b], { history, shown: [["a"]] }))).toEqual(["b"]);
+    const long: Spec = { id: "long", pattern: "lunge", priority: 5, seconds: [900, 900] };
+    expect(ids(pickFrom([{ ...a, source: "requested" }, b, long], { history, shown: [["a"]] }))).toEqual(["b"]);
+    const held: Spec[] = [
+      { id: "health", pattern: "squat", focus: "health", priority: 5, seconds: [1055, 1055] },
+      { id: "goal", pattern: "squat", priority: 1, seconds: [1155, 1155] },
+    ];
+    expect(ids(pickFrom(held, { minutes: 30, shown: [["health"]] }))).toEqual(["goal"]);
+  });
+
+  test("returns the usual session where nothing else fits", () => {
+    const specs: Spec[] = [pair()[0]!, { id: "long", pattern: "hinge", seconds: [900, 900] }];
+    expect(ids(pickFrom(specs, { shown: [["a"]] }))).toEqual(["a"]);
+  });
+});
+
+describe("swap", () => {
+  const specs: Spec[] = [
+    { id: "old", pattern: "squat" },
+    { id: "stays", pattern: "lunge" },
+    { id: "same-low", pattern: "squat", slot: "core", priority: 1 },
+    { id: "same-high", pattern: "squat", priority: 2, anchor: true },
+    { id: "slot-high", pattern: "hinge", priority: 5 },
+    { id: "slot-low", pattern: "carry", priority: 4 },
+    { id: "neither", pattern: "carry", slot: "core", priority: 5 },
+    { id: "warm-squat", pattern: "squat", slot: "warmup", priority: 5 },
+  ];
+  const shown = (...of: string[]) =>
+    of.map((exerciseId) => ({
+      exerciseId, slot: specs.find((s) => s.id === exerciseId)?.slot ?? "strength" as const, estimatedSeconds: 200,
+    }));
+  const candidates = (from: Spec[], leaveOut: string[] = [], input: Partial<PickInput> = {}) =>
+    swapCandidates(inputFrom(from, input), shown("old", "stays"), "old", leaveOut);
+  const names = (...args: Parameters<typeof candidates>) => candidates(...args).map((e) => e.exerciseId);
+
+  test("same pattern first, then same slot, each by score; at most 3", () => {
+    expect(names(specs)).toEqual(["same-high", "same-low", "slot-high"]);
+    expect(names(specs, ["same-high"])).toEqual(["same-low", "slot-high", "slot-low"]);
+    expect(names(specs, ["same-high", "same-low", "slot-high"])).toEqual(["slot-low"]);
+    expect(names(specs.slice(0, 2))).toEqual([]);
+  });
+
+  test("leaves out banned, recovering and other-phase exercises", () => {
+    const change = (id: string, changes: Partial<Spec>) => specs.map((s) => (s.id === id ? { ...s, ...changes } : s));
+    expect(names(change("same-high", { ban: { reason: null, date: "2026-12-01" } }))).not.toContain("same-high");
+    expect(names(change("same-high", { phases: ["build"] }))).not.toContain("same-high");
+    const history = [done("old", 1, [75], "strength")];
+    expect(names(specs, [], { history })).toEqual(["same-low", "slot-high", "slot-low"]);
+  });
+
+  test("a warmup gives way to warmups only", () => {
+    const warm: Partial<Spec> = { slot: "warmup", seconds: [75, 75] };
+    const input = inputFrom([
+      { id: "old", pattern: "squat", ...warm },
+      { id: "main", pattern: "squat", priority: 5 },
+      { id: "other", pattern: "hinge", priority: 5, ...warm },
+      { id: "same", pattern: "squat", priority: 1, ...warm },
+    ]);
+    const session = [{ exerciseId: "old", slot: "warmup" as const, estimatedSeconds: 120 }];
+    expect(swapCandidates(input, session, "old", []).map((e) => e.exerciseId)).toEqual(["same", "other"]);
+  });
+
+  test("runs at full sets where the minutes allow, else at minSets, even past them", () => {
+    const dose = (minutes: number) =>
+      candidates([...specs.slice(0, 2), { id: "new", pattern: "squat", sets: 3 }], [], { minutes });
+    // 510 s at 3 sets, 200 s at 1, beside 200 s of the other exercise.
+    expect(dose(12)).toEqual([
+      { exerciseId: "new", slot: "strength", anchor: false, sets: 3, target: 155, estimatedSeconds: 510 },
+    ]);
+    expect(dose(11)).toMatchObject([{ sets: 1, estimatedSeconds: 200 }]);
+    expect(dose(1)).toMatchObject([{ sets: 1, estimatedSeconds: 200 }]);
+  });
+
+  test("ties go by seeded hash", () => {
+    const tied = [...specs.slice(0, 2), ...["x", "y"].map((id): Spec => ({ id, pattern: "squat" }))];
+    const orders = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => names(tied, [], { seed }).join());
+    expect(new Set(orders)).toEqual(new Set(["x,y", "y,x"]));
+  });
+});
+
+type Row = Session["exercises"][number];
+
+/** `logged` sets at target, then open ones up to `sets`. */
+const toRow = (
+  { exerciseId, slot, anchor, sets, target }: Omit<PickedSession["exercises"][number], "estimatedSeconds">,
+  restSec: number,
+  logged = 0,
+): Row => ({
+  exerciseId, slot, anchor, sets, target, restSec,
+  log: Array.from({ length: sets }, (_, i) => (i < logged ? { value: target, weightKg: null } : null)),
+});
+
+describe("adjust", () => {
+  // 1 set takes 145 s, each further one 100 s.
+  const dose: Partial<Spec> = { seconds: [100, 100] };
+  /** `state`: rows in session order, as [logged, all] sets. */
+  const adjusted = (
+    specs: Spec[],
+    state: Record<string, [logged: number, sets: number]>,
+    minutes: number,
+    leaveOut: string[] = [],
+    changes: Partial<PickInput> = {},
+  ) => {
+    const input = inputFrom(specs.map((s) => ({ ...dose, ...s })), { minutes, ...changes });
+    const rows = Object.entries(state).map(([exerciseId, [logged, sets]]) => {
+      const p = input.cycle.prescriptions.find((q) => q.exerciseId === exerciseId);
+      return toRow({ exerciseId, slot: p?.slot ?? "strength", anchor: p?.anchor ?? false, sets, target: p?.seconds?.[0] ?? 100 }, 0, logged);
+    });
+    return adjust(input, rows, leaveOut);
+  };
+  const cooldown: Spec = { id: "cool", pattern: "squat", slot: "cooldown", seconds: [75, 75] };
+
+  describe("less time", () => {
+    const specs: Spec[] = [
+      { id: "done", pattern: "carry", priority: 1 },
+      { id: "low", pattern: "squat", priority: 2, sets: 3 },
+      { id: "high", pattern: "hinge", priority: 4 },
+      cooldown,
+      { id: "joins", pattern: "lunge", priority: 5, seconds: [5, 5] },
+    ];
+
+    test("the lowest score goes first; logged exercises and the cooldown stay; none joins", () => {
+      // high 145 s, cooldown 120 s: 265 s.
+      const session = adjusted(specs, { done: [1, 1], low: [0, 1], high: [0, 1], cool: [0, 1] }, 5);
+      expect(setsById(session)).toEqual({ done: 1, high: 1, cool: 1 });
+      expect(session.estimatedSeconds).toBe(265);
+    });
+
+    test("the lowest scorer shrinks where that is enough, not under minSets", () => {
+      const state: Record<string, [number, number]> = { done: [1, 1], low: [0, 3], high: [0, 1], cool: [0, 1] };
+      const at = (minutes: number, minSets: number) =>
+        setsById(adjusted(specs.map((s) => (s.id === "low" ? { ...s, minSets } : s)), state, minutes));
+      expect(at(9, 1)).toEqual({ done: 1, low: 2, high: 1, cool: 1 });
+      expect(at(9, 3)).toEqual({ done: 1, high: 1, cool: 1 });
+    });
+
+    test("open sets of the exercise in progress count; what must stay may run past the time", () => {
+      const session = adjusted(specs, { low: [1, 3], high: [0, 1], cool: [0, 1] }, 2);
+      expect(setsById(session)).toEqual({ low: 3, cool: 1 });
+      expect(session.exercises.map((e) => e.estimatedSeconds)).toEqual([200, 120]);
+      expect(session.estimatedSeconds).toBe(320);
+    });
+
+    const anchored: Spec[] = [
+      { id: "old", pattern: "squat", anchor: true, priority: 1, sets: 3, seconds: [105, 105] },
+      { id: "recent", pattern: "hinge", anchor: true, priority: 2, seconds: [110, 110] },
+      { id: "rotating", pattern: "lunge", priority: 5 },
+    ];
+    const history = [done("old", 9), done("recent", 8)];
+
+    test("anchors stay up to half of main time, longest since last done first", () => {
+      const state: Record<string, [number, number]> = { old: [0, 1], recent: [0, 1], rotating: [0, 1] };
+      expect(ids(adjusted(anchored, state, 296 / 60, [], { history }))).toEqual(["old", "rotating"]);
+      expect(ids(adjusted(anchored, state, 3, [], { history }))).toEqual(["old"]);
+    });
+
+    test("a logged anchor fills the half", () => {
+      const state: Record<string, [number, number]> = { recent: [1, 1], old: [0, 1], rotating: [0, 1] };
+      // 155 s logged of 306 s of main time; the older anchor would fit.
+      expect(ids(adjusted(anchored, state, 151 / 60, [], { history }))).toEqual(["recent", "rotating"]);
+    });
+
+    test("an anchor drops to minSets where only that fits", () => {
+      const state: Record<string, [number, number]> = { old: [0, 3], rotating: [0, 1] };
+      expect(setsById(adjusted(anchored, state, 3, [], { history }))).toEqual({ old: 1 });
+    });
+
+    test("under 15 min of main time an anchor runs at minSets before rotating exercises lose sets", () => {
+      const from: Spec[] = [
+        { id: "anchor", pattern: "squat", anchor: true, sets: 3 },
+        { id: "rotating", pattern: "hinge", sets: 5 },
+      ];
+      // 345 s and 545 s; at 14 min the anchor regains one set.
+      expect(setsById(adjusted(from, { anchor: [0, 3], rotating: [0, 5] }, 14))).toEqual({ anchor: 2, rotating: 5 });
+    });
+
+    test("time left over adds sets to rotating exercises, though logged anchors exceed their half", () => {
+      const from: Spec[] = [
+        { id: "x", pattern: "squat", anchor: true, sets: 4 },
+        { id: "y", pattern: "carry", anchor: true, sets: 4 },
+        { id: "keeps", pattern: "hinge", priority: 5, sets: 2 },
+        { id: "goes", pattern: "lunge", priority: 1, sets: 2, minSets: 2 },
+      ];
+      const session = adjusted(from, { x: [4, 4], y: [4, 4], keeps: [0, 1], goes: [0, 2] }, 5);
+      expect(setsById(session)).toEqual({ x: 4, y: 4, keeps: 2 });
+    });
+
+    test("warmups keep their reserve until a main exercise has a logged set", () => {
+      const from: Spec[] = [
+        { id: "warm-high", pattern: "squat", slot: "warmup", priority: 2 },
+        { id: "warm-low", pattern: "hinge", slot: "warmup", priority: 1 },
+        { id: "main", pattern: "squat", priority: 5 },
+        { id: "next", pattern: "hinge", priority: 5 },
+      ];
+      const state = (logged: number): Record<string, [number, number]> => ({
+        "warm-high": [0, 1], "warm-low": [0, 1], main: [logged, 1], next: [0, 1],
+      });
+      expect(ids(adjusted(from, state(0), 5))).toHaveLength(2);
+      expect(ids(adjusted(from, state(0), 5))[0]).toBe("warm-high");
+      expect(ids(adjusted(from, state(1), 3))).toEqual(["main", "next"]);
+    });
+
+    test("an exercise whose prescription left the cycle goes first, unless logged", () => {
+      const input = inputFrom(specs.map((s) => ({ ...dose, ...s })), { minutes: 3 });
+      const gone = { ...input.cycle, prescriptions: input.cycle.prescriptions.filter((p) => p.exerciseId !== "high") };
+      const session = (logged: number) =>
+        adjusted(specs, { high: [logged, 1], low: [0, 1] }, 146 / 60, [], { cycle: gone });
+      expect(ids(session(0))).toEqual(["low"]);
+      expect(ids(session(1))).toEqual(["high", "low"]);
+    });
+  });
+
+  describe("more time", () => {
+    const specs: Spec[] = [
+      { id: "warm", pattern: "squat", slot: "warmup" },
+      { id: "warm-new", pattern: "hinge", slot: "warmup" },
+      { id: "power", pattern: "rotation", slot: "power" },
+      { id: "first", pattern: "squat" },
+      { id: "core", pattern: "carry", slot: "core" },
+      cooldown,
+      { id: "strength", pattern: "hinge" },
+      { id: "same", pattern: "squat", priority: 5 },
+    ];
+    const state: Record<string, [number, number]> = { warm: [1, 1], first: [1, 1], core: [0, 1], cool: [0, 1] };
+
+    test("main exercises join below the last logged one, in slot order; no warmup joins", () => {
+      expect(ids(adjusted(specs, state, 60))).toEqual(["warm", "first", "power", "same", "strength", "core", "cool"]);
+      expect(ids(adjusted(specs, { ...state, core: [1, 1] }, 60)).slice(0, 3)).toEqual(["warm", "first", "core"]);
+    });
+
+    test("patterns of finished exercises count", () => {
+      // 265 s are open: room for one more.
+      expect(ids(adjusted(specs, state, 7))).not.toContain("same");
+      expect(ids(adjusted(specs, state, 7))).toHaveLength(5);
+    });
+
+    test("what the session held before stays out, trimmed exercises included; so do bans, guard and phase", () => {
+      const trimmed = ids(adjusted(specs, state, 3));
+      expect(trimmed).toEqual(["warm", "first", "cool"]);
+      const rest = { warm: state.warm!, first: state.first!, cool: state.cool! };
+      expect(ids(adjusted(specs, rest, 60, ["core"]))).toEqual(["warm", "first", "power", "same", "strength", "cool"]);
+      const barred = specs.map((s): Spec => ({
+        ...s,
+        ...(s.id === "power" && { ban: { reason: null, date: "2026-12-01" } }),
+        ...(s.id === "strength" && { phases: ["build"] }),
+      }));
+      const history = [done("first", 1, [75], "strength")];
+      expect(ids(adjusted(barred, state, 60, [], { history }))).toEqual(["warm", "first", "core", "cool"]);
+    });
+
+    test("anchors join until half of main time, finished ones counted", () => {
+      const anchors: Spec[] = [
+        { id: "a", pattern: "squat", anchor: true, seconds: [110, 110] },
+        { id: "b", pattern: "hinge", anchor: true },
+        { id: "r", pattern: "lunge" },
+        { id: "s", pattern: "carry" },
+      ];
+      expect(ids(adjusted(anchors, { a: [1, 1] }, 151 / 60))).not.toContain("b");
+      expect(ids(adjusted(anchors, { a: [1, 1] }, 300 / 60))).toContain("b");
+    });
+
+    test("health already trained counts toward the hold", () => {
+      const from = (focus: "goal" | "health"): Spec[] => [
+        { id: "finished", pattern: "carry", focus, seconds: [755, 755] },
+        { id: "goal", pattern: "squat", priority: 5, seconds: [655, 655] },
+        { id: "health", pattern: "hinge", priority: 1, focus: "health", seconds: [655, 655] },
+      ];
+      // Main time 1600 s, 480 s held; 800 s left hold one of the two.
+      expect(ids(adjusted(from("health"), { finished: [1, 1] }, 801 / 60))).toEqual(["finished", "goal"]);
+      expect(ids(adjusted(from("goal"), { finished: [1, 1] }, 801 / 60))).toEqual(["finished", "health"]);
+    });
+
+    test("time that holds no exercise adds sets to those without a logged set", () => {
+      const from: Spec[] = [
+        { id: "begun", pattern: "squat", sets: 4 },
+        { id: "open", pattern: "hinge", sets: 3 },
+      ];
+      expect(setsById(adjusted(from, { begun: [1, 2], open: [0, 1] }, 60))).toEqual({ begun: 2, open: 3 });
+    });
+  });
+
+  test("a banned exercise leaves unless logged or a cooldown", () => {
+    const ban = { reason: "hurts" as const, date: "2026-12-01" };
+    const from: Spec[] = [{ id: "a", pattern: "squat", ban }, { ...cooldown, ban }];
+    expect(ids(adjusted(from, { cool: [0, 1] }, 60))).toEqual(["cool"]);
+    expect(ids(adjusted(from, { a: [0, 1] }, 60))).toEqual([]);
+    expect(ids(adjusted(from, { a: [1, 1] }, 60))).toEqual(["a"]);
+  });
+});
+
+test("adjust holds on the fixture at every point of a session", () => {
+  const restSec = new Map(fixture.cycle.prescriptions.map((p) => [p.exerciseId, p.restSec]));
+  const anchorsLost: string[] = [];
+  for (const seed of [1, 2, 3]) {
+    for (const { input } of simulate(fixture, fixedLength(45), seed).slice(0, 12)) {
+      const { exercises } = pick(input);
+      for (let current = 0; current < exercises.length; current++) {
+        // Finished above, one set logged in the current one.
+        const rows = exercises.map((e, i) => toRow(e, restSec.get(e.exerciseId)!, i < current ? e.sets : i === current ? 1 : 0));
+        const logged = rows.slice(0, current + 1).map((e) => e.exerciseId);
+        const kept = new Set([...logged, ...rows.filter((e) => e.slot === "cooldown").map((e) => e.exerciseId)]);
+        for (const minutes of [1, 5, 10, 20, 40, 60]) {
+          const at = `seed ${seed}, exercise ${current}, ${minutes} min`;
+          const session = adjust({ ...input, minutes }, rows, ["pull-up"]);
+          expect(adjust(structuredClone({ ...input, minutes }), rows, ["pull-up"]), at).toEqual(session);
+          const result = ids(session);
+          expect(new Set(result).size, at).toBe(result.length);
+          expect(result, at).toEqual(expect.arrayContaining([...kept]));
+          const above = rows.slice(0, current + 1).filter((e) => e.slot !== "cooldown").map((e) => e.exerciseId);
+          expect(result.slice(0, above.length), at).toEqual(above);
+          if (!ids({ exercises }).includes("pull-up")) expect(result, at).not.toContain("pull-up");
+          const needed = session.exercises.filter((e) => kept.has(e.exerciseId)).reduce((sum, e) => sum + e.estimatedSeconds, 0);
+          expect(session.estimatedSeconds, at).toBeLessThanOrEqual(Math.max(minutes * 60, needed));
+          const main = session.exercises.filter((e) => isMain(e) && !logged.includes(e.exerciseId));
+          const hadAnchor = rows.some((e) => e.anchor && logged.includes(e.exerciseId));
+          if (!hadAnchor && main.length && !main.some((e) => e.anchor)) anchorsLost.push(at);
+        }
+      }
+    }
+  }
+  expect(anchorsLost).toEqual([]);
+});
+
+test("swap gives the same candidates for the same inputs on the fixture", () => {
+  const { exercises } = pick(base);
+  for (const { exerciseId } of exercises) {
+    const candidates = swapCandidates(base, exercises, exerciseId, []);
+    expect(candidates.length).toBeGreaterThan(0);
+    expect(swapCandidates(structuredClone(base), exercises, exerciseId, [])).toEqual(candidates);
+    expect(ids({ exercises }).filter((id) => candidates.some((c) => c.exerciseId === id))).toEqual([]);
+  }
 });

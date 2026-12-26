@@ -14,6 +14,18 @@ export function estimateSeconds(
   return sets * (work + restSec) + SETUP_SECONDS;
 }
 
+/** Time the open sets still need: `sets` counts all, `logged` those done. The first set carries the setup. */
+export function openSeconds(
+  exercise: Pick<Exercise, "measure" | "perSide">,
+  prescription: Pick<Prescription, "restSec">,
+  sets: number,
+  logged: number,
+  target: number,
+): number {
+  const estimate = (count: number) => (count ? estimateSeconds(exercise, prescription, count, target) : 0);
+  return estimate(sets) - estimate(logged);
+}
+
 /** `sets`: actual reps or seconds of each logged set. */
 export type LoggedExercise = { exerciseId: string; sets: number[] };
 

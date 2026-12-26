@@ -15,7 +15,8 @@ export type Rule =
   | "recovery"
   | "mislabeled"
   | "anchor-missing"
-  | "anchor-time";
+  | "anchor-time"
+  | "reshuffle";
 
 export type Violation = { rule: Rule; message: string };
 
@@ -92,6 +93,15 @@ export function checkSession({ input, session }: SimulatedSession): Violation[] 
   const anchorTime = anchorTimes.reduce((a, b) => a + b, 0);
   const cap = mainTime / 2 + Math.max(0, ...anchorTimes);
   if (anchorTime > cap) report("anchor-time", `anchors take ${anchorTime} s, over ${cap} s`);
+
+  const last = input.shown?.at(-1);
+  if (last && exercises.every((e) => !isMain(e) || last.includes(e.exerciseId))) {
+    const missed = allowedMain.find(
+      (p) =>
+        !last.includes(p.exerciseId) && cost(p, p.minSets, targetOf(p)) <= mainTime - (p.anchor ? 0 : anchorTime),
+    );
+    if (missed) report("reshuffle", `no new main exercise, though ${missed.exerciseId} fits`);
+  }
 
   return violations;
 }

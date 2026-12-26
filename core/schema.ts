@@ -126,7 +126,7 @@ export const Prescription = z
   });
 export type Prescription = z.infer<typeof Prescription>;
 
-export const isMain = ({ slot }: Prescription) => slot !== "warmup" && slot !== "cooldown";
+export const isMain = ({ slot }: Pick<Prescription, "slot">) => slot !== "warmup" && slot !== "cooldown";
 
 export const Phase = z.strictObject({
   name: z.enum(PHASES),

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import { pick, type PickedSession, type PickInput } from "../core/picker.ts";
-import { CycleFile } from "../core/schema.ts";
+import { CycleFile, isMain } from "../core/schema.ts";
 import { pickRandom } from "./baseline.ts";
 import { checkSession, type Rule } from "./invariants.ts";
 import { fixedLength, type Picker, type Schedule, SCHEDULES, simulate } from "./simulate.ts";
@@ -45,6 +45,25 @@ describe("tier 1", () => {
         expect(pick(input), `${name}, seed ${seed}, session ${i + 1}`).toEqual(session);
       });
     }
+  });
+
+  test.each(ALL)("three reshuffles in a row hold on %s", (name, schedule) => {
+    const broken = SEEDS.flatMap((seed) =>
+      simulate(fixture, schedule, seed).flatMap(({ input, session }, i) => {
+        const shown: string[][] = [];
+        let latest = session;
+        return [1, 2, 3].flatMap((n) => {
+          shown.push(latest.exercises.filter(isMain).map((e) => e.exerciseId));
+          const reshuffle = { ...input, seed: input.seed + n * 1_000_000, shown: [...shown] };
+          latest = pick(reshuffle);
+          expect(pick(structuredClone(reshuffle))).toEqual(latest);
+          return checkSession({ input: reshuffle, session: latest }).map(
+            ({ rule, message }) => `${name}, seed ${seed}, session ${i + 1}, reshuffle ${n}: ${rule}: ${message}`,
+          );
+        });
+      }),
+    );
+    expect(broken).toEqual([]);
   });
 
   // 120 min holds nearly the whole phase, anchors included.
@@ -128,6 +147,8 @@ describe("checkSession", () => {
     ["no anchor", "anchor-missing", () => withExercises(session.exercises.filter((e) => !e.anchor))],
     ["anchors past half of main time plus one", "anchor-time", () =>
       withExercises(session.exercises.map((e) => ({ ...e, anchor: true })))],
+    ["reshuffle without a new main exercise", "reshuffle", () =>
+      rules({}, { shown: [session.exercises.filter(isMain).map((e) => e.exerciseId)] })],
   ])("%s breaks %s", (_, rule, broken) => {
     expect(broken()).toContain(rule);
   });

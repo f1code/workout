@@ -1,4 +1,4 @@
-import { cyclePosition as sumPosition, estimateSeconds, trainedMinutes as estimateTrained } from "../core/estimate.ts";
+import { cyclePosition as sumPosition, openSeconds, trainedMinutes as estimateTrained } from "../core/estimate.ts";
 import type { HistorySession, PickedExercise, PickedSession, PickInput } from "../core/picker.ts";
 import { type Exercise, LoggedSet, type Session, SessionMinutes } from "../core/schema.ts";
 import type { Change, StoredDoc } from "./store.ts";
@@ -137,8 +137,7 @@ export function minutesLeft({ exercises }: Session, library: Exercise[]): number
   if (!exercises.some(openCount)) return;
   const seconds = exercises.reduce((sum, row) => {
     const exercise = library.find(({ id }) => id === row.exerciseId)!;
-    const estimate = (sets: number) => (sets ? estimateSeconds(exercise, row, sets, row.target) : 0);
-    return sum + estimate(row.log.length) - estimate(loggedCount(row));
+    return sum + openSeconds(exercise, row, row.log.length, loggedCount(row), row.target);
   }, 0);
   return Math.max(1, Math.round(seconds / 60));
 }

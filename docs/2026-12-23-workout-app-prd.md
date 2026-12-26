@@ -130,7 +130,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 - T5 M Per exercise before start: swap, remove.
 - T6 L Pin as planned session; the next start on any device offers it.
 - T7 M Start.
-- T8 M Swap offers up to 3 candidates ranked by picker score: same pattern first, then same slot with another pattern. It changes today's session only.
+- T8 M Swap offers up to 3 candidates ranked by picker score: same pattern first, then same slot with another pattern. Warmups and cooldowns: from their own slot. Main exercises: same pattern from any main slot. A candidate runs at `minSets` where its full sets do not fit, even past the minutes. It changes today's session only.
 
 ### 6.9 Session run
 
@@ -241,9 +241,15 @@ Trained minutes of a session: the same estimate over the sets logged. Frozen whe
 
 Cycle position: sum of trained minutes, plus jump credit. "Jump to next phase" credits the minutes missing to the next boundary.
 
-Mid-session adjust (L10): rerun both passes on the remaining time. Finished exercises count toward the anchor half and the health hold; the exercise in progress and the cooldown stay. Trim lowest score first.
+Mid-session adjust (L10): rerun both passes on the remaining time.
 
-Reshuffle (T4): new seed; staleness of the main picks just shown halves, in both passes.
+- Exercises with a logged set and the cooldown stay, even past the remaining time; the estimate shows what they need. Other exercises banned since the session started leave.
+- Main time = time of the logged sets of main exercises + remaining time − open warmup and cooldown sets. Once a main exercise has a logged set, the anchor half ignores warmups without one: they may go. Main exercises that stay count toward the anchor half, the health hold and one-per-pattern.
+- Less time: no exercise joins. Until a main exercise has a logged set, warmups keep 10% of the remaining time, min 3 min. Anchors stay up to half of main time, longest since last done first. The rest goes lowest score first; the last to go shrinks instead, not under `minSets`, where that is enough. An exercise whose prescription left the cycle scores 0.
+- More time: main exercises join by steps 5 to 8, below the last logged one, in slot order. What the session held before stays out.
+- Time left over adds sets by step 9 to main exercises without a logged set.
+
+Reshuffle (T4): new seed; staleness of the main picks halves in both passes, once per proposal shown since setup opened. Where the result holds no main exercise outside the last proposal, the picker rebuilds it with the best-scoring allowed one that fits: an anchor goes first in pass 1, a rotating exercise first in pass 2, exempt from one-per-pattern and the health hold.
 
 ## 8. Cycle content
 
@@ -316,7 +322,7 @@ Profile equipment item: `{ name, note, loads }`, e.g. `{ "name": "dumbbells", "n
 - Only exercises prescribed for the phase at the cycle position, unbanned.
 - At least one anchor where an allowed one fits; anchor time at most half the main time plus one anchor.
 - Same inputs → same output.
-- Reshuffle changes at least one main exercise where the pool allows.
+- Reshuffle brings a main exercise from outside the last proposal where the pool allows: an allowed one fits at `minSets`, an anchor in main time, a rotating one in main time less anchor time.
 - 15 and 120 min produce a usable session.
 
 ### 9.3 Tier 2: metrics over a full simulated cycle (CI, snapshot committed)

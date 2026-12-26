@@ -1,5 +1,5 @@
-import { estimateSeconds, type LoggedExercise } from "./estimate.ts";
-import { type Cycle, type Exercise, isMain, type Phase, type Prescription, SLOTS } from "./schema.ts";
+import { estimateSeconds, type LoggedExercise, openSeconds } from "./estimate.ts";
+import { type Cycle, type Exercise, isMain, type Phase, type Prescription, type Session, SLOTS } from "./schema.ts";
 
 export const PICKER_VERSION = 1;
 
@@ -30,11 +30,13 @@ export type PickInput = {
   history: HistorySession[];
   /** Minutes. */
   cyclePosition: number;
-  /** At least 15 (PRD T1). */
+  /** At least 15 (PRD T1); mid-session the minutes left, which may be fewer. */
   minutes: number;
   /** Epoch milliseconds. */
   now: number;
   seed: number;
+  /** Reshuffle: the main picks of each proposal shown since setup opened, latest last. */
+  shown?: string[][];
 };
 
 export type PickedExercise = {
@@ -54,125 +56,297 @@ export type PickedSession = {
   estimatedSeconds: number;
 };
 
-type Choice = { p: Prescription; sets: number };
+type Role = Pick<
+  Prescription,
+  "exerciseId" | "slot" | "anchor" | "focus" | "priority" | "sets" | "minSets" | "restSec" | "source"
+>;
 
-/** PRD §7. */
-export function pick({ cycle, library, history, cyclePosition, minutes, now, seed }: PickInput): PickedSession {
+type SessionRow = Session["exercises"][number];
+
+/** `sets` includes the `logged` ones. */
+type Choice = { p: Role; sets: number; logged: number; target: number };
+
+const fresh = (p: Prescription): Choice => ({ p, sets: p.sets, logged: 0, target: targetOf(p) });
+
+const warmupReserve = (seconds: number) => Math.max(seconds * 0.1, 3 * 60);
+const cooldownReserve = (seconds: number) => Math.max(seconds * 0.05, 2 * 60);
+const healthHold = (mainTime: number) => (mainTime >= HEALTH_HOLD_MAIN_SECONDS ? mainTime * HEALTH_SHARE : 0);
+
+/** The rules of PRD §7 that `pick`, `swapCandidates` and `adjust` share. */
+function rulesOf({ cycle, library, history, cyclePosition, now, seed, shown = [] }: PickInput) {
   const phase = phaseAt(cycle, cyclePosition);
   const byId = new Map(library.map((e) => [e.id, e]));
-  const pattern = (p: Prescription) => byId.get(p.exerciseId)!.pattern;
+  const exerciseOf = (p: Pick<Role, "exerciseId">) => byId.get(p.exerciseId)!;
+  const pattern = (p: Pick<Role, "exerciseId">) => exerciseOf(p).pattern;
   const recovering = recoveringPatterns(history, byId, now);
-  const candidates = cycle.prescriptions.filter(
+  const allowed = cycle.prescriptions.filter(
     (p) =>
-      p.phases.includes(phase.name) &&
-      !byId.get(p.exerciseId)!.ban &&
-      !(isGuarded(p.slot) && recovering.has(pattern(p))),
+      p.phases.includes(phase.name) && !exerciseOf(p).ban && !(isGuarded(p.slot) && recovering.has(pattern(p))),
   );
 
-  const cost = (p: Prescription, sets: number) =>
-    estimateSeconds(byId.get(p.exerciseId)!, p, sets, targetOf(p));
-  const time = (choices: Choice[]) => choices.reduce((sum, { p, sets }) => sum + cost(p, sets), 0);
-  const setsThatFit = (p: Prescription, room: number) => [p.sets, p.minSets].find((sets) => cost(p, sets) <= room);
+  const cost = ({ p, target }: Choice, sets: number) => estimateSeconds(exerciseOf(p), p, sets, target);
+  const time = (choices: Choice[]) => choices.reduce((sum, c) => sum + cost(c, c.sets), 0);
+  const openTime = (choices: Choice[]) =>
+    choices.reduce((sum, c) => sum + openSeconds(exerciseOf(c.p), c.p, c.sets, c.logged, c.target), 0);
+  const setsThatFit = (c: Choice, room: number) => [c.sets, c.p.minSets].find((sets) => cost(c, sets) <= room);
 
   const lastDone = lastDoneTimes(history);
-  const doneAt = (p: Prescription) => lastDone.get(p.exerciseId) ?? 0;
-  const score = (p: Prescription) => {
+  const halved = (p: Role) => 0.5 ** shown.filter((ids) => ids.includes(p.exerciseId)).length;
+  const score = (p: Role) => {
     const last = lastDone.get(p.exerciseId);
     const staleness = last === undefined ? NEVER_DONE_STALENESS : Math.max(1, (now - last) / DAY_MS);
-    const favorite = byId.get(p.exerciseId)!.favorite ? FAVORITE_FACTOR : 1;
-    return p.priority * favorite * staleness * (phase.slotWeights[p.slot] ?? 1);
+    const favorite = exerciseOf(p).favorite ? FAVORITE_FACTOR : 1;
+    return p.priority * favorite * staleness * halved(p) * (phase.slotWeights[p.slot] ?? 1);
   };
-  const byHash = (a: Prescription, b: Prescription) => hash(seed, a.exerciseId) - hash(seed, b.exerciseId);
-  const byScore = (a: Prescription, b: Prescription) => score(b) - score(a) || byHash(a, b);
+  const byHash = (a: Role, b: Role) => hash(seed, a.exerciseId) - hash(seed, b.exerciseId);
+  const byScore = (a: Role, b: Role) => score(b) - score(a) || byHash(a, b);
+  const sinceDone = (p: Role) => (now - (lastDone.get(p.exerciseId) ?? 0)) * halved(p);
+  const byLongestSinceDone = (a: Role, b: Role) => sinceDone(b) - sinceDone(a) || byHash(a, b);
+  const byDisplayOrder = (a: Role, b: Role) =>
+    SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || Number(b.anchor) - Number(a.anchor) || byScore(a, b);
 
-  const budget = minutes * 60;
-  const warmupTime = Math.max(budget * 0.1, 3 * 60);
-  const cooldownTime = Math.max(budget * 0.05, 2 * 60);
-  const mainTime = budget - warmupTime - cooldownTime;
+  /** Pass 1: the anchors of `queue` that join `main`. */
+  const addAnchors = (main: Choice[], queue: Choice[], mainTime: number): Choice[] => {
+    const added: Choice[] = [];
+    for (const c of queue) {
+      const all = [...main, ...added];
+      if (time(all.filter(({ p }) => p.anchor)) >= mainTime * ANCHOR_SHARE) break;
+      const sets = setsThatFit(mainTime < SHORT_MAIN_SECONDS ? { ...c, sets: c.p.minSets } : c, mainTime - time(all));
+      if (sets) added.push({ ...c, sets });
+    }
+    return added;
+  };
 
-  const anchors: Choice[] = [];
-  const anchorQueue = candidates
-    .filter((p) => isMain(p) && p.anchor)
-    .sort((a, b) => doneAt(a) - doneAt(b) || byHash(a, b));
-  for (const p of anchorQueue) {
-    if (time(anchors) >= mainTime * ANCHOR_SHARE) break;
-    const room = mainTime - time(anchors);
-    const sets = setsThatFit(mainTime < SHORT_MAIN_SECONDS ? { ...p, sets: p.minSets } : p, room);
-    if (sets) anchors.push({ p, sets });
-  }
-
-  const rotating: Choice[] = [];
-  const pool = candidates.filter((p) => isMain(p) && !p.anchor).sort(byScore);
-  const goesFirst = (p: Prescription) => p.source === "requested" && !lastDone.has(p.exerciseId);
-  const addRotating = (room: number, healthTarget: number) => {
+  /** Pass 2: the rotating exercises of `pool` that join `main`. */
+  const addRotating = (main: Choice[], pool: Prescription[], room: number, healthTarget: number): Choice[] => {
+    const added: Choice[] = [];
+    const queue = pool.toSorted(byScore).map(fresh);
+    const goesFirst = (p: Role) => p.source === "requested" && !lastDone.has(p.exerciseId);
     for (;;) {
-      const main = [...anchors, ...rotating];
-      const owed = Math.max(0, healthTarget - time(main.filter(({ p }) => p.focus === "health")));
-      const setsFor = (p: Prescription) =>
-        setsThatFit(p, p.focus === "health" || goesFirst(p) ? room : room - owed);
-      const used = main.map(({ p }) => pattern(p));
-      const uses = (p: Prescription) => (goesFirst(p) ? -1 : used.filter((u) => u === pattern(p)).length);
-      const [next] = pool
-        .filter((p) => !rotating.some((r) => r.p === p) && setsFor(p))
+      const all = [...main, ...added];
+      const owed = Math.max(0, healthTarget - time(all.filter(({ p }) => p.focus === "health")));
+      const setsFor = (c: Choice) => setsThatFit(c, c.p.focus === "health" || goesFirst(c.p) ? room : room - owed);
+      const used = all.map(({ p }) => pattern(p));
+      const uses = ({ p }: Choice) => (goesFirst(p) ? -1 : used.filter((u) => u === pattern(p)).length);
+      const [next] = queue
+        .filter((c) => !all.some(({ p }) => p.exerciseId === c.p.exerciseId) && setsFor(c))
         .sort((a, b) => uses(a) - uses(b));
-      if (!next) return;
+      if (!next) return added;
       const sets = setsFor(next)!;
-      rotating.push({ p: next, sets });
+      added.push({ ...next, sets });
       room -= cost(next, sets);
     }
   };
-  addRotating(mainTime - time(anchors), mainTime >= HEALTH_HOLD_MAIN_SECONDS ? mainTime * HEALTH_SHARE : 0);
 
-  const mainPatterns = new Set([...anchors, ...rotating].map(({ p }) => pattern(p)));
-  const fillReserve = (slot: Prescription["slot"], room: number) => {
-    const choices: Choice[] = [];
-    const queue = candidates
-      .filter((p) => p.slot === slot)
-      .sort((a, b) => Number(mainPatterns.has(pattern(b))) - Number(mainPatterns.has(pattern(a))) || byScore(a, b));
-    for (const p of queue) {
-      const sets = setsThatFit(p, room - time(choices));
-      if (sets) choices.push({ p, sets });
-    }
-    return choices;
-  };
-  const warmups = fillReserve("warmup", warmupTime);
-  const cooldowns = fillReserve("cooldown", cooldownTime);
-
-  const leftover = () => budget - time([...warmups, ...anchors, ...rotating, ...cooldowns]);
-  addRotating(leftover(), 0);
-  const anchorsWithinCap = () =>
-    time(anchors) - Math.max(0, ...anchors.map((a) => time([a]))) <= mainTime * ANCHOR_SHARE;
-  for (const choice of [...anchors, ...rotating]) {
-    while (choice.sets < choice.p.sets) {
-      choice.sets++;
-      if (leftover() < 0 || !anchorsWithinCap()) {
-        choice.sets--;
-        break;
+  /** Raises `sets` in place on the exercises of `main` without a logged set. */
+  const addSets = (main: Choice[], mainTime: number, leftover: () => number) => {
+    const anchors = main.filter(({ p }) => p.anchor);
+    const anchorsWithinCap = () =>
+      time(anchors) - Math.max(0, ...anchors.map((a) => time([a]))) <= mainTime * ANCHOR_SHARE;
+    for (const choice of main.filter(({ logged }) => !logged)) {
+      while (choice.sets < choice.p.sets) {
+        choice.sets++;
+        if (leftover() < 0 || (choice.p.anchor && !anchorsWithinCap())) {
+          choice.sets--;
+          break;
+        }
       }
     }
-  }
-
-  const exercises = [...warmups, ...anchors, ...rotating, ...cooldowns]
-    .sort(
-      (a, b) =>
-        SLOTS.indexOf(a.p.slot) - SLOTS.indexOf(b.p.slot) ||
-        Number(b.p.anchor) - Number(a.p.anchor) ||
-        byScore(a.p, b.p),
-    )
-    .map(({ p, sets }) => ({
-      exerciseId: p.exerciseId,
-      slot: p.slot,
-      anchor: p.anchor,
-      sets,
-      target: targetOf(p),
-      estimatedSeconds: cost(p, sets),
-    }));
-  return {
-    pickerVersion: PICKER_VERSION,
-    phase: phase.name,
-    exercises,
-    estimatedSeconds: budget - leftover(),
   };
+
+  const picked = (c: Choice): PickedExercise => ({
+    exerciseId: c.p.exerciseId,
+    slot: c.p.slot,
+    anchor: c.p.anchor,
+    sets: c.sets,
+    target: c.target,
+    estimatedSeconds: openTime([c]),
+  });
+
+  return {
+    phase, allowed, exerciseOf, pattern, time, openTime, setsThatFit, byScore, byLongestSinceDone, byDisplayOrder,
+    addAnchors, addRotating, addSets, picked,
+  };
+}
+
+/** PRD §7. */
+export function pick(input: PickInput): PickedSession {
+  const {
+    phase, allowed, pattern, time, setsThatFit, byScore, byLongestSinceDone, byDisplayOrder,
+    addAnchors, addRotating, addSets, picked,
+  } = rulesOf(input);
+  const budget = input.minutes * 60;
+  const warmupTime = warmupReserve(budget);
+  const cooldownTime = cooldownReserve(budget);
+  const mainTime = budget - warmupTime - cooldownTime;
+  const allowedMain = allowed.filter(isMain);
+  const anchorQueue = allowedMain.filter((p) => p.anchor).sort(byLongestSinceDone);
+  const pool = allowedMain.filter((p) => !p.anchor);
+
+  const build = (first?: Prescription): PickedSession => {
+    const queue = first?.anchor ? [first, ...anchorQueue.filter((p) => p !== first)] : anchorQueue;
+    const main = addAnchors([], queue.map(fresh), mainTime);
+    if (first && !first.anchor) {
+      const sets = setsThatFit(fresh(first), mainTime - time(main));
+      if (sets) main.push({ ...fresh(first), sets });
+    }
+    main.push(...addRotating(main, pool, mainTime - time(main), healthHold(mainTime)));
+
+    const mainPatterns = new Set(main.map(({ p }) => pattern(p)));
+    const fillReserve = (slot: Prescription["slot"], room: number) => {
+      const choices: Choice[] = [];
+      const queue = allowed
+        .filter((p) => p.slot === slot)
+        .sort((a, b) => Number(mainPatterns.has(pattern(b))) - Number(mainPatterns.has(pattern(a))) || byScore(a, b));
+      for (const c of queue.map(fresh)) {
+        const sets = setsThatFit(c, room - time(choices));
+        if (sets) choices.push({ ...c, sets });
+      }
+      return choices;
+    };
+    const reserves = [...fillReserve("warmup", warmupTime), ...fillReserve("cooldown", cooldownTime)];
+
+    const leftover = () => budget - time([...reserves, ...main]);
+    main.push(...addRotating(main, pool, leftover(), 0));
+    addSets(main, mainTime, leftover);
+
+    return {
+      pickerVersion: PICKER_VERSION,
+      phase: phase.name,
+      exercises: [...reserves, ...main].sort((a, b) => byDisplayOrder(a.p, b.p)).map(picked),
+      estimatedSeconds: budget - leftover(),
+    };
+  };
+
+  const session = build();
+  const last = input.shown?.at(-1);
+  if (!last || session.exercises.some((e) => isMain(e) && !last.includes(e.exerciseId))) return session;
+  for (const p of allowedMain.filter(({ exerciseId }) => !last.includes(exerciseId)).sort(byScore)) {
+    const other = build(p);
+    if (other.exercises.some(({ exerciseId }) => exerciseId === p.exerciseId)) return other;
+  }
+  return session;
+}
+
+/**
+ * PRD T8: up to 3, best first. A candidate may run past `input.minutes`, at `minSets`.
+ * Mid-session: `input` and `leaveOut` as for `adjust`, `estimatedSeconds` of the open sets.
+ */
+export function swapCandidates(
+  input: PickInput,
+  exercises: Pick<PickedExercise, "exerciseId" | "slot" | "estimatedSeconds">[],
+  exerciseId: string,
+  leaveOut: readonly string[],
+): PickedExercise[] {
+  const { allowed, pattern, setsThatFit, byScore, picked } = rulesOf(input);
+  const old = exercises.find((e) => e.exerciseId === exerciseId)!;
+  const out = new Set([...leaveOut, ...exercises.map((e) => e.exerciseId)]);
+  const free = allowed.filter((p) => !out.has(p.exerciseId)).sort(byScore);
+  const samePattern = (p: Prescription) => pattern(p) === pattern(old);
+  const sameSlot = (p: Prescription) => p.slot === old.slot;
+  const room = exercises.reduce((left, e) => (e === old ? left : left - e.estimatedSeconds), input.minutes * 60);
+  return [
+    ...free.filter((p) => samePattern(p) && (isMain(old) ? isMain(p) : sameSlot(p))),
+    ...free.filter((p) => !samePattern(p) && sameSlot(p)),
+  ]
+    .slice(0, 3)
+    .map(fresh)
+    .map((c) => picked({ ...c, sets: setsThatFit(c, room) ?? c.p.minSets }));
+}
+
+/**
+ * PRD L10: the whole session, in display order, for `input.minutes` left. `sets` counts the set rows,
+ * `estimatedSeconds` covers the open ones. The caller merges by id.
+ * `input`: `cyclePosition`, `now` and `seed` as at session start.
+ * `exercises`: a skipped one is absent, or carries only its logged sets.
+ * `leaveOut`: every id removed, swapped out, skipped, or trimmed by an earlier adjust.
+ */
+export function adjust(
+  input: PickInput,
+  exercises: SessionRow[],
+  leaveOut: readonly string[],
+): Pick<PickedSession, "exercises" | "estimatedSeconds"> {
+  const {
+    allowed, exerciseOf, time, openTime, byScore, byLongestSinceDone, byDisplayOrder,
+    addAnchors, addRotating, addSets, picked,
+  } = rulesOf(input);
+  const remaining = input.minutes * 60;
+  const prescribed = new Map(input.cycle.prescriptions.map((p) => [p.exerciseId, p]));
+  const rows = exercises
+    .map((row) => choiceOf(row, prescribed.get(row.exerciseId)))
+    .filter(({ p, logged }) => logged || p.slot === "cooldown" || !exerciseOf(p).ban);
+
+  let session = rows;
+  const main = () => session.filter(({ p }) => isMain(p));
+  const left = () => remaining - openTime(session);
+  const mainTime = () => left() + time(main());
+
+  /** Takes sets from the lowest scorer; at `minSets` it goes. */
+  const trim = (choices: Choice[], room: number): Choice[] => {
+    const kept = choices.toSorted((a, b) => byScore(a.p, b.p));
+    while (kept.length && time(kept) > room) {
+      const lowest = kept.pop()!;
+      if (lowest.sets > lowest.p.minSets) kept.push({ ...lowest, sets: lowest.sets - 1 });
+    }
+    return kept;
+  };
+
+  if (left() < 0) {
+    const stays = ({ p, logged }: Choice) => logged > 0 || p.slot === "cooldown";
+    const open = rows.filter((c) => !stays(c));
+    const started = main().some(({ logged }) => logged);
+    session = rows.filter(stays);
+    if (!started) {
+      const warmups = open.filter(({ p }) => !isMain(p));
+      session = [...session, ...trim(warmups, Math.min(left(), warmupReserve(remaining)))];
+    }
+    // Priority 0: the prescription left the cycle.
+    const anchors = open.filter(({ p }) => p.anchor && p.priority).sort((a, b) => byLongestSinceDone(a.p, b.p));
+    const held = addAnchors(main(), anchors, mainTime());
+    session = [...session, ...held];
+    const rest = open.filter(({ p }) => (started || isMain(p)) && !held.some((c) => c.p === p));
+    session = [...session, ...trim(rest, left())];
+  } else {
+    const out = new Set([...leaveOut, ...exercises.map((e) => e.exerciseId)]);
+    const free = allowed.filter((p) => isMain(p) && !out.has(p.exerciseId));
+    const anchors = free.filter((p) => p.anchor).sort(byLongestSinceDone);
+    session = [...session, ...addAnchors(main(), anchors.map(fresh), mainTime())];
+    const pool = free.filter((p) => !p.anchor);
+    for (const hold of [healthHold(mainTime()), 0]) {
+      session = [...session, ...addRotating(main(), pool, left(), hold)];
+    }
+  }
+  addSets(main(), mainTime(), left);
+
+  const position = ({ p }: Choice) => exercises.findIndex((e) => e.exerciseId === p.exerciseId);
+  const ordered = insertJoined(
+    session.filter((c) => position(c) >= 0).sort((a, b) => position(a) - position(b)),
+    session.filter((c) => position(c) < 0).sort((a, b) => byDisplayOrder(a.p, b.p)),
+  );
+  return { exercises: ordered.map(picked), estimatedSeconds: openTime(ordered) };
+}
+
+/** Without a prescription (it left the cycle) the row scores 0. */
+function choiceOf({ exerciseId, slot, anchor, restSec, target, log }: SessionRow, prescription?: Prescription): Choice {
+  const sets = log.length;
+  const p = prescription ?? { focus: "goal", priority: 0, source: "generated", sets, minSets: sets };
+  return {
+    p: { ...p, exerciseId, slot, anchor, restSec, minSets: Math.min(p.minSets, sets) },
+    sets,
+    logged: log.filter((set) => set !== null).length,
+    target,
+  };
+}
+
+/** By slot, below the last logged row and above the cooldown: the app moves on downward. */
+function insertJoined(rows: Choice[], joined: Choice[]): Choice[] {
+  const all = [...rows];
+  const start = rows.findLastIndex(({ p, logged }) => logged && p.slot !== "cooldown") + 1;
+  for (const c of joined) {
+    const below = all.findIndex(({ p }, i) => i >= start && SLOTS.indexOf(p.slot) > SLOTS.indexOf(c.p.slot));
+    all.splice(below < 0 ? all.length : below, 0, c);
+  }
+  return all;
 }
 
 export function phaseAt({ phases, totalMinutes }: Pick<Cycle, "phases" | "totalMinutes">, position: number): Phase {
