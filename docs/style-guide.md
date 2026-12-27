@@ -129,7 +129,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Secondary: transparent, `--ink` border and text.
 - Link drawn as a button (Watch video): secondary, no underline.
 - Reshuffle: secondary, full width, session setup, between the status line and the exercises. Invalid minutes: disabled, "Reshuffle (check minutes)". When the new session has no new main exercise, the status line says "About 28 min. Reshuffle found no other main exercise."
-- Start set: secondary, full width of the card, below the set rows. Names the first open row ("Start set 2"), and the side when the other is checked ("Start set 2, right side"). `duration` only; hidden while a countdown runs.
+- Start set: secondary, full width of the card, below the set rows. Names the first open row ("Start set 2"), and the side when the other is checked ("Start set 2, right side"). `duration` and `weight_duration` only; hidden while a countdown runs.
 - Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Discard session, Sign out, Add a set, Remove set, Past sets, Swap, Remove, Add back, Never again.
 - Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
 - Pressed: `scale(0.97)` over `--fast`.
@@ -154,11 +154,12 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Checked row: inputs lose border and fill, values stay `--ink`.
 - `reps` and `duration` measures drop the weight column: `1.25rem 1fr 4rem 3rem`. 1200 s needs the wider input.
 - Per-side `duration`: two checks under "L" and "R", `1.25rem 1fr 4rem 3rem 3rem`, labeled "Set 1 left" and "Set 1 right". One side checked: the inputs stay editable. A logged set shows both checked.
+- `weight_duration`: weight, seconds, check, `1.25rem 1fr 1fr 3rem`; per side two checks, as for `duration`, `1.25rem 1fr 1fr 3rem 3rem`. The last value has its own line under the inputs: "Last 12.5 kg × 40 s", or "Last –". Row gap `--space-1`. Per side below 22 rem the inputs use `--text-m`, so "102.5" fits at 320 px.
 - Other per-side exercises: one check. Above the header row in `--muted` `--text-s`: "One set = left and right. Check after both."
 - At 320 px the last value may wrap.
 - Below the rows: Add a set, Remove set (quiet).
 
-**Collapsed exercise row.** Min height 56 px, 1 px `--line` below, name at 600, dose in `--muted` `--text-s`. The dose shows the target, not the range: "3 sets of 8 reps, each side", "3 sets of 30 s". With a target load: "3 sets of 8 reps at 12.5 kg, each side". In session setup the row ends in quiet Swap and Remove buttons.
+**Collapsed exercise row.** Min height 56 px, 1 px `--line` below, name at 600, dose in `--muted` `--text-s`. The dose shows the target, not the range: "3 sets of 8 reps, each side", "3 sets of 30 s". With a target load: "3 sets of 8 reps at 12.5 kg, each side", "3 sets of 30 s at 20 kg, each side". In session setup the row ends in quiet Swap and Remove buttons.
 - Next to a name under 10 rem wide, as at 320 px, the buttons wrap below it, right-aligned.
 - No candidate: Swap is disabled and reads "No swap".
 - A swapped-in exercise takes the row's place.
@@ -227,7 +228,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 
 **Session row.** History, newest first, every cycle. Date at 600 ("Sat, 26 Dec 2026"), below it start time, trained minutes and count of exercises with a logged set in `--muted` `--text-s` ("18:05, 42 min, 6 exercises"). The row is one button. Empty: "No finished session yet. Start workout on Home begins one."
 
-**Session detail.** Date as title, then Warmup, Main, Cooldown. Each row: name, sets on one line at `--text-s`, unit in `--muted`: "12.5 × 9, 12.5 × 8 kg × reps", "8, 8, 7 reps, each side", "30 s, 30 s". No logged set: "Skipped" in `--muted`. The row ends in a quiet "Past sets". An exercise missing from the library shows its id, no underline, no unit.
+**Session detail.** Date as title, then Warmup, Main, Cooldown. Each row: name, sets on one line at `--text-s`, unit in `--muted`: "12.5 × 9, 12.5 × 8 kg × reps", "8, 8, 7 reps, each side", "30 s, 30 s", "20 kg × 40 s, 20 kg × 30 s each side". No logged set: "Skipped" in `--muted`. The row ends in a quiet "Past sets". An exercise missing from the library shows its id, no underline, no unit.
 
 **Past sets.** Exercise name as title. "Best set" with its date: heaviest weight, then most reps or seconds; in a tie, the first. Below, one row per session with a logged set, newest first: date and time at 600, sets as in the session detail. None: "No sets logged yet."
 

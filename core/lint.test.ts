@@ -76,6 +76,8 @@ describe("reports", () => {
     ["equipment outside the profile", (f) => { ex(f, "plank").equipment = ["rings"]; }, ["equipment plank"]],
     ["weight_reps without loads", (f) => { ex(f, "goblet-squat").equipment = ["mat"]; }, ["loads goblet-squat"]],
     ["weight_reps with two load lists", (f) => { ex(f, "goblet-squat").equipment = ["single dumbbell", "bands"]; }, ["loads goblet-squat"]],
+    ["weight_duration without loads", (f) => { ex(f, "suitcase-carry").equipment = ["mat"]; }, ["loads suitcase-carry"]],
+    ["weight_duration with two load lists", (f) => { ex(f, "suitcase-carry").equipment = ["single dumbbell", "bands"]; }, ["loads suitcase-carry"]],
     ["one how-to step", (f) => { ex(f, "plank").howTo.steps.length = 1; }, ["how-to plank"]],
     ["blank videoQuery", (f) => { ex(f, "plank").videoQuery = " "; }, ["video-query plank"]],
   ])("%s", (_name, change, expected) => {

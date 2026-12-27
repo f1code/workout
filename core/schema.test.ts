@@ -126,6 +126,7 @@ describe("rejects", () => {
     ["neither reps nor seconds", { [`${squat}.reps`]: undefined }, `${squat}.reps`, /exactly one/],
     ["seconds on a reps exercise", { [`${squat}.reps`]: undefined, [`${squat}.seconds`]: [30, 60] }, `${squat}.seconds`, /takes no seconds/],
     ["reps on a duration exercise", { [`${plank}.seconds`]: undefined, [`${plank}.reps`]: [8, 12] }, `${plank}.reps`, /takes no reps/],
+    ["reps on a weight_duration exercise", { "library.1.measure": "weight_duration", [`${plank}.seconds`]: undefined, [`${plank}.reps`]: [8, 12] }, `${plank}.reps`, /takes no reps/],
     ["inverted range", { [`${squat}.reps`]: [12, 8] }, `${squat}.reps`, /low end exceeds/],
     ["minSets above sets", { [`${squat}.minSets`]: 4 }, `${squat}.minSets`, /exceeds sets/],
     ["wrong total", { "cycle.totalMinutes": 1600 }, "cycle.totalMinutes", /1620/],

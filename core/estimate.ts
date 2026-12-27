@@ -1,4 +1,4 @@
-import type { Exercise, Prescription } from "./schema.ts";
+import { type Exercise, isTimed, type Prescription } from "./schema.ts";
 
 export const SECONDS_PER_REP = 3;
 export const SETUP_SECONDS = 45;
@@ -10,7 +10,7 @@ export function estimateSeconds(
   sets: number,
   target: number,
 ): number {
-  const work = target * (measure === "duration" ? 1 : SECONDS_PER_REP) * (perSide ? 2 : 1);
+  const work = target * (isTimed(measure) ? 1 : SECONDS_PER_REP) * (perSide ? 2 : 1);
   return sets * (work + restSec) + SETUP_SECONDS;
 }
 

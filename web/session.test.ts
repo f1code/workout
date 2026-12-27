@@ -277,6 +277,8 @@ test.each([
   [3, 8, null, "weight_reps", true, "3 sets of 8 reps, each side"],
   [1, 1, undefined, "reps", false, "1 set of 1 rep"],
   [3, 30, null, "duration", false, "3 sets of 30 s"],
+  [3, 30, 20, "weight_duration", true, "3 sets of 30 s at 20 kg, each side"],
+  [3, 30, null, "weight_duration", true, "3 sets of 30 s, each side"],
 ] as const)("dose: %i × %i at %s, %s", (sets, target, weightKg, measure, perSide, text) => {
   expect(doseText({ sets, target, weightKg }, { measure, perSide })).toBe(text);
 });
@@ -410,6 +412,11 @@ test("measures without weight ignore the weight text", () => {
   expect(parseSet({ weight: "", value: "30" }, "duration")).toEqual({ weightKg: null, value: 30 });
 });
 
+test("weight_duration reads both", () => {
+  expect(parseSet({ weight: "12,5", value: "30" }, "weight_duration")).toEqual({ weightKg: 12.5, value: 30 });
+  expect(parseSet({ weight: "", value: "30" }, "weight_duration")).toEqual({ weightKg: undefined, value: 30 });
+});
+
 test("next exercise: first open one below, else first open one above", () => {
   const [open, full] = [[set(1), null], [set(1)]];
   expect(nextOpen([row("a", open), row("b", full), row("c", full), row("d", open)], "b")).toBe("d");
@@ -421,6 +428,8 @@ test.each([
   [set(8, 10), "weight_reps", "10 × 8"],
   [set(8), "reps", "8"],
   [set(30), "duration", "30 s"],
+  [set(30, 20), "weight_duration", "20 kg × 30 s"],
+  [set(30), "weight_duration", "30 s"],
 ] as const)("last value %j as %s", (logged, measure, text) => {
   expect(setText(logged, measure)).toBe(text);
 });
@@ -481,6 +490,7 @@ test.each([
   [[set(1)], "reps", false, "1", "rep"],
   [[set(30), set(30)], "duration", true, "30 s, 30 s", "each side"],
   [[set(30)], "duration", false, "30 s", ""],
+  [[set(40, 20), set(30)], "weight_duration", true, "20 kg × 40 s, 30 s", "each side"],
   [[set(9, 12.5)], undefined, false, "12.5 × 9", ""],
 ] as const)("sets text %#", (sets, measure, perSide, values, unit) => {
   expect(setsText([...sets], measure && { measure, perSide })).toEqual({ values, unit });

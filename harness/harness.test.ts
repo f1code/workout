@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import { pick, type PickedSession, type PickInput } from "../core/picker.ts";
-import { CycleFile, isMain } from "../core/schema.ts";
+import { CycleFile, isMain, isWeighted } from "../core/schema.ts";
 import { pickRandom } from "./baseline.ts";
 import { checkSession, type Rule } from "./invariants.ts";
 import { fixedLength, type Picker, type Schedule, SCHEDULES, simulate } from "./simulate.ts";
@@ -94,7 +94,7 @@ describe("simulate", () => {
         session.exercises.forEach(({ exerciseId, weightKg }, j) => {
           const { measure, equipment } = fixture.library.find((e) => e.id === exerciseId)!;
           const lightest = equipment.includes("bands") ? 10 : 2;
-          const expected = weightKg ?? (measure === "weight_reps" ? lightest : null);
+          const expected = weightKg ?? (isWeighted(measure) ? lightest : null);
           expect(new Set(logged[j]!.sets.map((s) => s.weightKg))).toEqual(new Set([expected]));
         });
       }

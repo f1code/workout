@@ -7,6 +7,7 @@ const fixture = CycleFile.parse(windsurfCamp);
 
 test("estimate counts 3 s per rep, seconds as they are, both sides, rest and setup", () => {
   expect(estimateSeconds({ measure: "reps", perSide: false }, { restSec: 60 }, 3, 10)).toBe(3 * (30 + 60) + 45);
+  expect(estimateSeconds({ measure: "weight_duration", perSide: true }, { restSec: 0 }, 2, 20)).toBe(2 * 40 + 45);
   expect(estimateSeconds({ measure: "duration", perSide: true }, { restSec: 0 }, 2, 20)).toBe(2 * 40 + 45);
 });
 

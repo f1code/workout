@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Session } from "../core/schema.ts";
+import { LoggedSet, type Session } from "../core/schema.ts";
 import { hasLoggedSets, IDLE_MS, loggedCount, openCount, type SessionDoc, type SessionExercise, withLog } from "./session.ts";
 
 const LEAD_IN_MS = 5_000;
@@ -14,6 +14,8 @@ const Timer = z.discriminatedUnion("kind", [
     exerciseId: z.string(),
     index: z.int().nonnegative(),
     seconds: z.int().positive(),
+    /** From Start. Absent in timers saved by older versions. */
+    weightKg: LoggedSet.shape.weightKg.default(null),
     side: z.literal([1, 2]).nullable(),
     /** The right side is checked: the left run logs the set. Absent in timers saved by older versions. */
     otherDone: z.boolean().optional(),
@@ -82,7 +84,7 @@ export function applyStep(run: Run, { at, seconds, timer: next }: Step): Run {
   const { doc, timer } = run;
   if (timer?.kind !== "work" || !seconds) return { doc, timer: next };
   const { log } = doc.body.exercises.find((e) => e.exerciseId === timer.exerciseId)!;
-  return logSets(run, timer.exerciseId, log.with(timer.index, { weightKg: null, value: seconds }), at);
+  return logSets(run, timer.exerciseId, log.with(timer.index, { weightKg: timer.weightKg, value: seconds }), at);
 }
 
 /**

@@ -1,5 +1,5 @@
 import { estimateSeconds } from "./estimate.ts";
-import { type CycleFile, Exercise, isMain, PATTERNS, type Prescription, SLOTS } from "./schema.ts";
+import { type CycleFile, Exercise, isMain, isWeighted, PATTERNS, type Prescription, SLOTS } from "./schema.ts";
 
 export type Rule =
   | "coverage"
@@ -124,8 +124,8 @@ function lintEquipment({ profile }: CycleFile, exercises: Exercise[], report: Re
       if (!loadsOf.has(name)) report("equipment", id, `equipment "${name}" is not in the profile`);
     }
     const loaded = equipment.filter((name) => loadsOf.get(name)?.length);
-    if (measure === "weight_reps" && loaded.length !== 1) {
-      report("loads", id, `weight_reps needs exactly one equipment item with loads, has ${loaded.length}`);
+    if (isWeighted(measure) && loaded.length !== 1) {
+      report("loads", id, `${measure} needs exactly one equipment item with loads, has ${loaded.length}`);
     }
   }
 }

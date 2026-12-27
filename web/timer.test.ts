@@ -30,7 +30,7 @@ const session = (logs: Record<string, Log>, restSec = 60) =>
     exercises: Object.entries(logs).map(([exerciseId, log]) => ({ exerciseId, restSec, log })),
   }) as Session;
 
-const work = (perSide = false) => startWork({ exerciseId: "plank", index: 1, seconds: 30, side: perSide ? 1 : null }, 0);
+const work = (perSide = false) => startWork({ exerciseId: "plank", index: 1, seconds: 30, weightKg: null, side: perSide ? 1 : null }, 0);
 const rest = (endsAt: number): Timer => ({ kind: "rest", endsAt });
 
 test("a countdown leads in for 5 s, then logs its seconds at zero", () => {
@@ -52,7 +52,7 @@ test("a per-side countdown runs right after another lead-in, then logs once", ()
 
 test("with one side checked, the other side's run logs the set", () => {
   const start = (side: 1 | 2) =>
-    startWork({ exerciseId: "plank", index: 1, seconds: 30, side, otherDone: side === 1 }, 0);
+    startWork({ exerciseId: "plank", index: 1, seconds: 30, weightKg: null, side, otherDone: side === 1 }, 0);
   expect(timerLabel(start(1), 6_000)).toBe("Set 2, left side");
   expect(timerLabel(start(2), 6_000)).toBe("Set 2, right side");
   for (const side of [1, 2] as const) {
@@ -167,6 +167,14 @@ test("a countdown that ended while the app was closed logs its set, then the idl
   expect(closesAt({ doc: minuteLater.doc, timer: rest(14 * hours) }, 13 * hours)).toBeUndefined();
 });
 
+test("the weight of a countdown reaches the log, after one run or both sides", () => {
+  const doc = docOf(session({ plank: [null, null] }));
+  for (const perSide of [false, true]) {
+    const run = openAt({ doc, timer: { ...work(perSide), weightKg: 12.5 } }, 80_000);
+    expect(run.doc.body.exercises[0]!.log).toEqual([null, { value: 30, weightKg: 12.5 }]);
+  }
+});
+
 test("12 hours after the last change a session closes", () => {
   const run = { doc: docOf(session({ plank: [null, set] }), 7_000), timer: undefined };
   const later = 7_000 + 12 * 3_600_000;
@@ -208,6 +216,11 @@ test("a stored timer comes back for its own session and an open set only", () =>
   const left = { ...work(true), otherDone: true };
   saveTimer(open, left);
   expect(loadTimer(open)).toEqual(left);
+  saveTimer(open, { ...left, weightKg: 12.5 });
+  expect(loadTimer(open)).toEqual({ ...left, weightKg: 12.5 });
+  const { weightKg: _, ...older } = work();
+  saveTimer(open, older as Timer);
+  expect(loadTimer(open), "saved before weights").toEqual(work());
   expect(loadTimer(undefined)).toBeUndefined();
   expect(loadTimer({ ...open, startedAt: 8 })).toBeUndefined();
   expect(loadTimer(session({ plank: [null, set] }))).toBeUndefined();

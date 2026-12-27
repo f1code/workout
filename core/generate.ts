@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { SECONDS_PER_REP, SETUP_SECONDS } from "./estimate.ts";
 import { type Finding, lint } from "./lint.ts";
-import { Cycle, CycleFile, Exercise, isMain, Library, PATTERNS, PHASES, Prescription, Profile, SLOTS, Why } from "./schema.ts";
+import { Cycle, CycleFile, Exercise, isMain, isTimed, Library, PATTERNS, PHASES, Prescription, Profile, SLOTS, Why } from "./schema.ts";
 
 export const RETRIES = 2;
 
@@ -99,7 +99,8 @@ ${banned.join("\n") || "(none)"}
 - Slots: ${SLOTS.join(", ")}.
 - Main exercise: any slot except warmup and cooldown. Rotating exercise: a main exercise with "anchor": false.
 - Patterns: ${PATTERNS.join(", ")}.
-- "low" and "high": the target range per set, in seconds for measure "duration", else in reps. Per side for "perSide" exercises.
+- "measure": "weight_duration" for timed work holding a load, such as loaded carries and weighted holds; "duration" for timed work without one.
+- "low" and "high": the target range per set, in seconds for measures "duration" and "weight_duration", else in reps. Per side for "perSide" exercises.
 - "minSets": sets when time is short. "restSec": rest after each set.
 - "slotWeights": emphasis of each main slot in the phase, above 0. Shift them across phases to suit the goal.
 - "focus": "goal" for work specific to the goal, "health" for general health. Include both.
@@ -122,7 +123,7 @@ ${banned.join("\n") || "(none)"}
 - Reps: 1–30. Seconds: 10–1200 in slot conditioning, 10–120 in every other slot. restSec: 0–300.
 - Time at the top of the range: a warmup at most 3 min at minSets, a cooldown at most 2 min at minSets, every exercise at most 25 min at sets.
 - "equipment" lists names from the profile, spelled the same, for every new or prescribed exercise; empty for none.
-- Every new or prescribed exercise with measure "weight_reps" names exactly one equipment item with loads.
+- Every new or prescribed exercise with measure "weight_reps" or "weight_duration" names exactly one equipment item with loads.
 - "harderVariant" is null or the id of a new or library exercise.
 - Each new exercise has setup text, at least 2 how-to steps, cues, mistakes, and a non-empty "videoQuery" for a YouTube search. Write no URL.`;
 }
@@ -137,7 +138,7 @@ export function toCycleFile({ profile, library, goal, minutesPerWeek }: Generate
     .filter((e) => named.has(e.id))
     .map((e): Exercise => ({ ...e, videoUrl: null, favorite: false, ban: null }));
   const all = [...library, ...added];
-  const timed = new Set(all.filter((e) => e.measure === "duration").map((e) => e.id));
+  const timed = new Set(all.filter((e) => isTimed(e.measure)).map((e) => e.id));
   return {
     profile,
     library: all,

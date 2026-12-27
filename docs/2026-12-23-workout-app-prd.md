@@ -135,11 +135,11 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 ### 6.9 Session run
 
 - L1 M Exercise list in order, current one expanded. Tapping a collapsed row expands it; checking the last set expands the next exercise.
-- L2 M `measure` drives inputs: `weight_reps` (weight + reps), `reps`, `duration`.
-- L3 M Set row: target, previous value, input prefilled with target, check. Per-side duration sets: a check for left and one for right, one value for both; uneven sides: enter the lower. Either goes first; the second logs the set. One side checked: the set stays open, and the check resets on a reload or a visit to Home, except while the other side's countdown runs.
+- L2 M `measure` drives inputs: `weight_reps` (weight + reps), `reps`, `duration`, `weight_duration` (weight + seconds: loaded carries, weighted holds).
+- L3 M Set row: target, previous value, input prefilled with target, check. Per-side timed sets (`duration`, `weight_duration`): a check for left and one for right, one value for both; uneven sides: enter the lower. Either goes first; the second logs the set. One side checked: the set stays open, and the check resets on a reload or a visit to Home, except while the other side's countdown runs.
 - L4 M Check starts rest timer for `restSec`, replacing a running rest; ±15 s and skip; no rest at 0 s or without open sets: the check then ends a running rest without a sound, as does a skip that leaves no open set. Rest ends with sound and vibration. Timer and session clock sit in a sticky bottom bar. A locked phone or another app in front may mute the sound; the iPhone silent switch does. iPhones do not vibrate.
-- L5 M Duration sets: countdown with start/stop; logs actual seconds. 5 s lead-in before each run. Per side: one start runs left, then right as long as left, and logs one value. One side checked: start runs the other only. A check or uncheck on the running set stops its countdown.
-- L6 M Per-side exercises show "each side". Those without a duration keep one check per set and say "One set = left and right. Check after both."
+- L5 M Timed sets: countdown with start/stop; logs actual seconds. `weight_duration`: Start needs a valid weight; the set logs that weight, whatever the field says later. 5 s lead-in before each run. Per side: one start runs left, then right as long as left, and logs one value. One side checked: start runs the other only. A check or uncheck on the running set stops its countdown.
+- L6 M Per-side exercises show "each side". Those not timed keep one check per set and say "One set = left and right. Check after both."
 - L7 M Add or remove a set.
 - L8 M The how-to sheet of the open card (H1) also holds the actions on its exercise: swap, skip, favorite, never again. A harder variant's sheet does not. For a banned exercise never again reads "Restore". Skip drops the open sets and keeps the logged ones; the row stays, with "Add back". Swap and skip stop a countdown of that exercise, which logs nothing; a rest keeps running.
 - L9 L Add an exercise from the cycle.
@@ -152,15 +152,15 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 ### 6.10 Progression (no AI)
 
-- R1 M `weight_reps`: all sets at one load and at the top of the rep range → next target takes the next available load for that equipment (A6), at the bottom of the range. Until then: same load, lowest logged reps + 1.
+- R1 M `weight_reps`, `weight_duration`: all sets at one load and at the top of the range → next target takes the next available load for that equipment (A6), at the bottom of the range. Until then: same load, lowest logged reps + 1, or lowest time plus the step of R3, up to the top.
 - R2 M `reps`: lowest logged reps + 1, up to the top of the range; there, suggest `harderVariant`. A suggestion is a line of text on the open card; its name opens the how-to. None when the variant is banned, missing from the library or in the cycle.
 - R3 M `duration`: lowest logged time + 5%, minimum 5 s, up to the top of the range; there, suggest `harderVariant` as in R2.
 - R4 M Targets derive from logged history.
 - R5 S User overrides a target in the session; the next target follows from what was logged.
-- R6 M At the heaviest available load: add reps past the range, up to +5, then suggest `harderVariant` as in R2.
-- R7 M `weight_reps`: bottom of the range missed in two consecutive exposures → load drops 10%, rounded down to an available load, or to the lightest when none is that low; a load already at or under the lightest stays. Reps at the bottom.
-- R8 M No session for 14+ days → the first target of each exercise drops 10%: reps or seconds, never under the bottom of the range. `weight_reps` keeps its load unless the reps would go under the bottom or the range changed; then the load drops as in R7.
-- R9 M A revision or a new cycle changes a range → `weight_reps`: keep the last load; target the bottom of the new range. `reps` and `duration` follow the log, kept in the new range.
+- R6 M At the heaviest available load and the top of the range: `weight_reps` adds reps past the range, up to +5, then suggests `harderVariant` as in R2. `weight_duration` keeps load and time and suggests it at once.
+- R7 M `weight_reps`, `weight_duration`: bottom of the range missed in two consecutive exposures → load drops 10%, rounded down to an available load, or to the lightest when none is that low; a load already at or under the lightest stays. Reps or seconds at the bottom.
+- R8 M No session for 14+ days → the first target of each exercise drops 10%: reps or seconds, never under the bottom of the range. `weight_reps` and `weight_duration` keep their load unless the reps or seconds would go under the bottom or the range changed; then the load drops as in R7.
+- R9 M A revision or a new cycle changes a range → `weight_reps`, `weight_duration`: keep the last load; target the bottom of the new range. `reps` and `duration` follow the log, kept in the new range.
 - R10 M Sets at different loads: the heaviest load with a set at the bottom of the range or above counts, else the heaviest. A set at another load blocks a rise.
 - R11 M Logged load not in the list: a rise takes the next listed load above it, a drop the highest listed load at or under 90%. No load list: the load stays.
 
@@ -263,7 +263,7 @@ Exercise (library; belongs to the user, outlives cycles):
 {
   "id": "pallof-press", "name": "Pallof press",
   "pattern": "anti-rotation", // fixed vocabulary, defined with the schema
-  "measure": "reps",         // weight_reps | reps | duration
+  "measure": "reps",         // weight_reps | reps | duration | weight_duration
   "perSide": true,
   "equipment": ["band"],     // names of profile items
   "harderVariant": null,
@@ -347,7 +347,7 @@ Always:
 - Priorities spread among rotating exercises: at least 3 distinct values, none held by more than half.
 - Ids, `harderVariant` and `replaces` resolve.
 - Equipment of each prescribed exercise exists in the profile. After an AI call, of new exercises too.
-- Each `weight_reps` exercise, same scope, names exactly one equipment item with loads (R1 needs a load list).
+- Each `weight_reps` and `weight_duration` exercise, same scope, names exactly one equipment item with loads (R1 needs a load list).
 - Every exercise: ≥ 2 how-to steps, non-empty `videoQuery`. After an AI call, only new exercises.
 
 After an AI call, against the library from before it:

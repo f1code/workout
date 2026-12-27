@@ -62,6 +62,11 @@ const runningSession = (cycleId: string): Session => ({
 
 type Row = Session["exercises"][number];
 
+async function mount(db: IDBDatabase, initialDocs: StoredDoc[]) {
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => root!.render(createElement(App, { db, initialDocs })));
+}
+
 /** `swappedOut`: finished sessions before this one that swapped the pull-up out. `more`: further docs. */
 async function openSession(row: Partial<Row> = {}, others: Partial<Row>[] = [], removed: string[] = [], swappedOut = 0, more: object[] = []) {
   vi.spyOn(Date, "now").mockReturnValue(NOW);
@@ -79,8 +84,7 @@ async function openSession(row: Partial<Row> = {}, others: Partial<Row>[] = [], 
   const docs = [...camp, ...earlier, { id: `session:${crypto.randomUUID()}`, kind: "session", body }, ...more];
   const initialDocs = docs.map((doc) => ({ updatedAt: NOW, deleted: false, unsent: true, ...doc }) as StoredDoc);
   const db = await openDb();
-  root = createRoot(document.body.appendChild(document.createElement("div")));
-  await act(async () => root!.render(createElement(App, { db, initialDocs })));
+  await mount(db, initialDocs);
   await tap(button("Resume workout"));
   return db;
 }
@@ -356,9 +360,7 @@ async function openStored(...docs: Doc[]) {
   localStorage.setItem("user", "ann");
   const db = await openDb();
   for (const doc of docs) await put(db, doc);
-  const initialDocs = await readAll(db);
-  root = createRoot(document.body.appendChild(document.createElement("div")));
-  await act(async () => root!.render(createElement(App, { db, initialDocs })));
+  await mount(db, await readAll(db));
   return db;
 }
 
@@ -606,7 +608,7 @@ test("with everything skipped and nothing logged the title takes the focus", asy
 });
 
 test("a set logged under the open swap sheet closes it for good", async () => {
-  await openSession({ exerciseId: "suitcase-carry", target: 30, ...OPEN }, [{}]);
+  await openSession({ exerciseId: "hip-flexor-stretch", target: 30, ...OPEN }, [{}]);
   await tap(button("Start set 1"));
   const name = cardName();
   await tap(cardButton());
@@ -714,7 +716,7 @@ test("a ban with logged sets drops the open ones without a swap; with all logged
 });
 
 test("a ban stops the exercise's countdown", async () => {
-  await openSession({ exerciseId: "suitcase-carry", target: 30, ...OPEN }, [{}]);
+  await openSession({ exerciseId: "hip-flexor-stretch", target: 30, ...OPEN }, [{}]);
   await tap(button("Start set 1"));
   expect(button("Stop")).toBeDefined();
   await tap(cardButton());
@@ -868,9 +870,10 @@ const barSays = async (text: string, kind: "rest" | "work") => {
   expect(barText()).toContain(text);
   await vi.waitFor(() => expect(stored()?.timer.kind).toBe(kind));
 };
-/** The plank has one logged and one open set. */
-const openCarry = (log: Row["log"] = [null, null]) =>
-  openSession({ exerciseId: "suitcase-carry", target: 30, log }, [{ exerciseId: "plank", log: [{ value: 9, weightKg: null }, null] }]);
+/** One logged and one open set. */
+const PLANK: Partial<Row> = { exerciseId: "plank", log: [{ value: 9, weightKg: null }, null] };
+const openStretch = (log: Row["log"] = [null, null]) =>
+  openSession({ exerciseId: "hip-flexor-stretch", target: 30, log }, [PLANK]);
 const finishAsks = async (question: string) => {
   const confirm = answerConfirm(false);
   await tap(button("Finish"));
@@ -878,7 +881,7 @@ const finishAsks = async (question: string) => {
 };
 
 test.each([["left", "right"], ["right", "left"]] as const)("%s first: the second check logs the set and starts the rest", async (first, second) => {
-  await openCarry();
+  await openStretch();
   await tapSide(1, first);
   expect(sides(1)).toEqual([first === "left", first === "right"]);
   expect(seconds(1).readOnly).toBe(false);
@@ -893,16 +896,16 @@ test.each([["left", "right"], ["right", "left"]] as const)("%s first: the second
 });
 
 test("the second check of the last set opens the next exercise", async () => {
-  await openCarry([null]);
+  await openStretch([null]);
   await tapSide(1, "right");
-  expect(cardName()).toBe("Suitcase carry");
+  expect(cardName()).toBe("Half-kneeling hip flexor stretch");
   await tapSide(1, "left");
   expect(cardName()).toBe("Forearm plank");
   await barSays("Rest", "rest");
 });
 
 test("a first check keeps a running rest", async () => {
-  await openCarry();
+  await openStretch();
   await tapSide(1, "left");
   await tapSide(1, "right");
   await clockAt(20);
@@ -911,7 +914,7 @@ test("a first check keeps a running rest", async () => {
 });
 
 test.each(["left", "right"] as const)("uncheck %s of a logged set: the set opens, the other side stays checked", async (side) => {
-  await openCarry([{ value: 20, weightKg: null }, null]);
+  await openStretch([{ value: 20, weightKg: null }, null]);
   await tapSide(1, side);
   expect(sides(1)).toEqual([side === "right", side === "left"]);
   expect(seconds(1).value).toBe("20");
@@ -921,7 +924,7 @@ test.each(["left", "right"] as const)("uncheck %s of a logged set: the set opens
 });
 
 test("invalid seconds show at the first check, which does not count", async () => {
-  await openCarry();
+  await openStretch();
   await type("Set 1 seconds", "0");
   await tapSide(1, "right");
   expect(document.querySelector("[role=alert]")!.textContent).toBe("Enter whole seconds above 0.");
@@ -929,7 +932,7 @@ test("invalid seconds show at the first check, which does not count", async () =
 });
 
 test("a countdown checks left when its run ends, right when the set logs", async () => {
-  await openCarry();
+  await openStretch();
   await tap(button("Start set 1"));
   await clockAt(10);
   expect(barText()).toContain("Set 1, left side");
@@ -946,7 +949,7 @@ test("a countdown checks left when its run ends, right when the set logs", async
 });
 
 test("Stop in right's lead-in keeps left and its time, also after a visit to Home", async () => {
-  await openCarry();
+  await openStretch();
   await tap(button("Start set 1"));
   await clockAt(17);
   await tap(button("Stop"));
@@ -960,7 +963,7 @@ test("Stop in right's lead-in keeps left and its time, also after a visit to Hom
 });
 
 test.each([["left", "right"], ["right", "left"]] as const)("with %s checked, Start runs %s only, then logs the set", async (done, runs) => {
-  await openCarry();
+  await openStretch();
   await tapSide(1, done);
   await tap(button(`Start set 1, ${runs} side`));
   await clockAt(10);
@@ -971,7 +974,7 @@ test.each([["left", "right"], ["right", "left"]] as const)("with %s checked, Sta
 });
 
 test("a visit to Home keeps the right check while the left countdown runs", async () => {
-  await openCarry();
+  await openStretch();
   await type("Set 1 seconds", "20");
   await tapSide(1, "right");
   await tap(button("Start set 1, left side"));
@@ -985,7 +988,7 @@ test("a visit to Home keeps the right check while the left countdown runs", asyn
 });
 
 test("a check on the running set stops its countdown, unless the seconds are invalid", async () => {
-  await openCarry();
+  await openStretch();
   await tap(button("Start set 1"));
   await type("Set 1 seconds", "");
   await tapSide(1, "left");
@@ -1007,7 +1010,7 @@ test("a check on the running set stops its countdown, unless the seconds are inv
 });
 
 test("a check on another set leaves the countdown running", async () => {
-  await openCarry();
+  await openStretch();
   await tap(button("Start set 1"));
   await tapSide(2, "left");
   expect(barText()).toContain("Get ready");
@@ -1016,9 +1019,113 @@ test("a check on another set leaves the countdown running", async () => {
 });
 
 test("a half-checked set resets on a visit to Home", async () => {
-  await openCarry();
+  await openStretch();
   await tapSide(1, "left");
   await goHome();
   await tap(button("Resume workout"));
   expect(sides(1)).toEqual([false, false]);
+});
+
+const kg = (n: number) => field(`Set ${n} weight in kg`);
+const alertText = () => document.querySelector("[role=alert]")?.textContent;
+const openCarry = (row: Partial<Row> = {}) =>
+  openSession({ exerciseId: "suitcase-carry", target: 30, weightKg: 12, log: [null, null], ...row }, [PLANK]);
+const storedLog = async (db: IDBDatabase, log: Row["log"]) => {
+  const { exercises } = await storedSession(db, ({ exercises }) => exercises[0]!.log.some(Boolean));
+  expect(exercises[0]!.log).toEqual(log);
+};
+
+test("Start on a carry needs a weight and seconds", async () => {
+  await openCarry({ weightKg: null });
+  expect(kg(1).value).toBe("");
+  await tap(button("Start set 1"));
+  expect(alertText()).toBe("Enter a weight above 0 kg.");
+  expect(barText()).toBeUndefined();
+  await type("Set 1 weight in kg", "12,5");
+  await type("Set 1 seconds", "0");
+  await tap(button("Start set 1"));
+  expect(alertText()).toBe("Enter whole seconds above 0.");
+  expect(barText()).toBeUndefined();
+  await type("Set 1 seconds", "20");
+  await tap(button("Start set 1"));
+  await barSays("Get ready", "work");
+  expect(stored().timer).toMatchObject({ weightKg: 12.5, seconds: 20 });
+});
+
+test("a carry logs the weight from Start, not a later edit, at zero", async () => {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  const db = await openCarry();
+  await type("Set 1 weight in kg", "14");
+  await tap(button("Start set 1"));
+  await type("Set 1 weight in kg", "99");
+  await clockAt(36);
+  expect(sides(1)).toEqual([true, false]);
+  expect(kg(1).value).toBe("14");
+  await type("Set 1 weight in kg", "99");
+  await clockAt(71);
+  expect(sides(1)).toEqual([true, true]);
+  expect([kg(1).value, kg(2).value]).toEqual(["14", "14"]);
+  await barSays("Rest", "rest");
+  await storedLog(db, [{ value: 30, weightKg: 14 }, null]);
+});
+
+test("Stop logs the weight from Start", async () => {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  const db = await openCarry();
+  await tapSide(1, "left");
+  await tap(button("Start set 1, right side"));
+  await type("Set 1 weight in kg", "99");
+  await clockAt(17);
+  await tap(button("Stop"));
+  await barSays("Rest", "rest");
+  await storedLog(db, [{ value: 12, weightKg: 12 }, null]);
+});
+
+test("a carry's countdown keeps its weight over a visit to Home", async () => {
+  await openCarry({ weightKg: null });
+  await type("Set 1 weight in kg", "16");
+  await type("Set 1 seconds", "20");
+  await tap(button("Start set 1"));
+  await goHome();
+  await tap(button("Resume workout"));
+  expect([kg(1).value, seconds(1).value]).toEqual(["16", "20"]);
+  expect(sides(1)).toEqual([false, false]);
+  await clockAt(51);
+  expect(kg(1).value).toBe("16");
+  await barSays("Rest", "rest");
+});
+
+test("a carry checked by hand logs weight and seconds; a blank weight shows at the first check", async () => {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  const db = await openCarry({ weightKg: null });
+  await tapSide(1, "left");
+  expect(alertText()).toBe("Enter a weight above 0 kg.");
+  expect(sides(1)).toEqual([false, false]);
+  await type("Set 1 weight in kg", "10");
+  await tapSide(1, "left");
+  await tapSide(1, "right");
+  await barSays("Rest", "rest");
+  await storedLog(db, [{ value: 30, weightKg: 10 }, null]);
+});
+
+test("a carry's countdown keeps its weight over a reload, and logs it", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(NOW);
+  serve(() => null);
+  const camp = campDocs();
+  const body = runningSession(camp.find(({ kind }) => kind === "cycle")!.id);
+  const [row] = body.exercises as [Row];
+  body.exercises = [{ ...row, exerciseId: "suitcase-carry", target: 30, log: [null, null] }, { ...row, ...PLANK }];
+  const db = await openStored(...([...camp, { id: `session:${crypto.randomUUID()}`, kind: "session", body }] as Doc[]));
+  await tap(button("Resume workout"));
+  await type("Set 1 weight in kg", "16");
+  await type("Set 1 seconds", "20");
+  await tap(button("Start set 1"));
+  await barSays("Get ready", "work");
+  await act(async () => root!.unmount());
+  await mount(db, await readAll(db));
+  await tap(button("Resume workout"));
+  expect([kg(1).value, seconds(1).value]).toEqual(["16", "20"]);
+  await clockAt(51);
+  await barSays("Rest", "rest");
+  await storedLog(db, [{ value: 20, weightKg: 16 }, null]);
 });

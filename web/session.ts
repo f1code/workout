@@ -2,7 +2,9 @@ import { cyclePosition as sumPosition, openSeconds, trainedMinutes as estimateTr
 import {
   type HistorySession, type PickedExercise, type PickedSession, type PickInput, swapCandidates,
 } from "../core/picker.ts";
-import { type Cycle, type Exercise, isMain, LoggedSet, type Prescription, rangeOf, type Session, SessionMinutes } from "../core/schema.ts";
+import {
+  type Cycle, type Exercise, isMain, isTimed, isWeighted, LoggedSet, type Prescription, rangeOf, type Session, SessionMinutes,
+} from "../core/schema.ts";
 import type { Change, StoredDoc } from "./store.ts";
 
 export type CycleDoc = Extract<StoredDoc, { kind: "cycle" }>;
@@ -246,7 +248,7 @@ export function doseText(
   { sets, target, weightKg }: Pick<SessionExercise, "sets" | "target" | "weightKg">,
   { measure, perSide }: Pick<Exercise, "measure" | "perSide">,
 ): string {
-  const unit = measure === "duration" ? "s" : target === 1 ? "rep" : "reps";
+  const unit = isTimed(measure) ? "s" : target === 1 ? "rep" : "reps";
   const load = weightKg ? ` at ${weightKg} kg` : "";
   return `${sets} ${sets === 1 ? "set" : "sets"} of ${target} ${unit}${load}${perSide ? ", each side" : ""}`;
 }
@@ -358,14 +360,14 @@ export function parseSet(
   const { shape } = LoggedSet;
   const kg = /^\s*(\d+([.,]\d*)?|[.,]\d+)\s*$/.test(weight) ? Number(weight.replace(",", ".")) : undefined;
   return {
-    weightKg: measure === "weight_reps" ? shape.weightKg.safeParse(kg).data : null,
+    weightKg: isWeighted(measure) ? shape.weightKg.safeParse(kg).data : null,
     value: shape.value.safeParse(wholeNumber(value)).data,
   };
 }
 
 /** Without a measure, for an exercise missing from the library: no unit. */
 export function setText({ weightKg, value }: LoggedSet, measure: Exercise["measure"] | undefined): string {
-  if (measure === "duration") return `${value} s`;
+  if (measure && isTimed(measure)) return weightKg === null ? `${value} s` : `${weightKg} kg × ${value} s`;
   return weightKg === null ? String(value) : `${weightKg} × ${value}`;
 }
 
@@ -376,8 +378,8 @@ export function setsText(sets: LoggedSet[], exercise: Unit | undefined): { value
   if (!exercise) return { values, unit: "" };
   const reps = sets.every(({ value }) => value === 1) ? "rep" : "reps";
   const unit =
-    // setText puts the unit on each duration.
-    exercise.measure === "duration" ? "" : sets.some(({ weightKg }) => weightKg !== null) ? "kg × reps" : reps;
+    // setText puts the units on each timed set.
+    isTimed(exercise.measure) ? "" : sets.some(({ weightKg }) => weightKg !== null) ? "kg × reps" : reps;
   return { values, unit: [unit, exercise.perSide && "each side"].filter(Boolean).join(", ") };
 }
 

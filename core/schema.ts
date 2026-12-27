@@ -25,7 +25,11 @@ export const SLOTS = [
   "cooldown",
 ] as const;
 
-export const MEASURES = ["weight_reps", "reps", "duration"] as const;
+export const MEASURES = ["weight_reps", "reps", "duration", "weight_duration"] as const;
+type Measure = (typeof MEASURES)[number];
+/** Its values are seconds, not reps. */
+export const isTimed = (measure: Measure) => measure === "duration" || measure === "weight_duration";
+export const isWeighted = (measure: Measure) => measure === "weight_reps" || measure === "weight_duration";
 
 export const PHASES = ["base", "build", "peak"] as const;
 
@@ -242,7 +246,7 @@ export const CycleFile = z
         });
         return;
       }
-      const wrong = exercise.measure === "duration" ? "reps" : "seconds";
+      const wrong = isTimed(exercise.measure) ? "reps" : "seconds";
       if (p[wrong] !== undefined) {
         ctx.addIssue({
           code: "custom",

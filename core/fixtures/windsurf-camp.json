@@ -459,7 +459,7 @@
       "id": "suitcase-carry",
       "name": "Suitcase carry",
       "pattern": "carry",
-      "measure": "duration",
+      "measure": "weight_duration",
       "perSide": true,
       "equipment": ["single dumbbell"],
       "harderVariant": null,

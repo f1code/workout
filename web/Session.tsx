@@ -1,5 +1,5 @@
 import { type FocusEvent, type Ref, useEffect, useRef, useState } from "react";
-import type { Exercise, LoggedSet, Session } from "../core/schema.ts";
+import { type Exercise, isTimed, isWeighted, type LoggedSet, type Session } from "../core/schema.ts";
 import { agreesToBan, BanSheet, banToday } from "./Ban.tsx";
 import { HowToSheet } from "./HowTo.tsx";
 import { BackButton, ExerciseGroups, SaveError, SwapSheet } from "./Setup.tsx";
@@ -76,10 +76,10 @@ export function SessionScreen(props: SessionProps) {
   // Also after a visit to Home, which drops the drafts.
   useEffect(() => {
     if (timer?.kind !== "work") return;
-    const { exerciseId, index, seconds, side, otherDone } = timer;
+    const { exerciseId, index, seconds, weightKg, side, otherDone } = timer;
     const done = side === 2 ? 1 : otherDone ? 2 : undefined;
-    if (!done) return;
-    const texts = textsOf({ weightKg: null, value: seconds });
+    if (!done && weightKg === null) return;
+    const texts = textsOf({ weightKg, value: seconds });
     setDrafts((drafts) => ({ ...drafts, [`${exerciseId}:${index}`]: { texts, done } }));
   }, [timer]);
 
@@ -249,10 +249,11 @@ export function SessionScreen(props: SessionProps) {
                 onStart={
                   timer?.kind === "work"
                     ? undefined
-                    : (index, seconds) => {
+                    : (index, { weightKg, value }) => {
                         const done = drafts[`${id}:${index}`]?.done;
                         const side = !exercise.perSide ? null : done === 1 ? 2 : 1;
-                        onTimer(startWork({ exerciseId: id, index, seconds, side, otherDone: done === 2 }, Date.now()));
+                        const run = { exerciseId: id, index, seconds: value, weightKg, side, otherDone: done === 2 } as const;
+                        onTimer(startWork(run, Date.now()));
                       }
                 }
               />
@@ -407,7 +408,7 @@ type CardProps = {
   onStopRun: (index: number) => void;
   onLog: (log: SessionExercise["log"]) => void;
   /** Undefined while a countdown runs. */
-  onStart: ((index: number, seconds: number) => void) | undefined;
+  onStart: ((index: number, set: LoggedSet) => void) | undefined;
 };
 
 function ExerciseCard(props: CardProps) {
@@ -415,20 +416,23 @@ function ExerciseCard(props: CardProps) {
   const { log } = row;
   const { measure, perSide } = exercise;
   const cues = exercise.howTo.cues.slice(0, 3).join(", ");
-  const weighted = measure === "weight_reps";
-  const sided = perSide && measure === "duration";
+  const weighted = isWeighted(measure);
+  const timed = isTimed(measure);
+  const sided = perSide && timed;
   const last = log.length - 1;
   const locked = log.length === 1 ? "only one" : log[last] ? "logged" : undefined;
-  const rowClass = weighted ? "set-row set-row-weight" : sided ? "set-row set-row-sides" : "set-row";
+  const rowClass = ["set-row", weighted && (timed ? "set-row-timed-weight" : "set-row-weight"), sided && "set-row-sides"]
+    .filter(Boolean)
+    .join(" ");
   const textsAt = (index: number) => draftOf(index).texts ?? prefill(row);
   const markInvalid = (index: number) => onDraft(index, { ...draftOf(index), tried: true });
   const next = log.indexOf(null);
   const nextDone = draftOf(next).done;
 
   function startNext() {
-    const { value } = parseSet(textsAt(next), measure);
-    if (value === undefined) markInvalid(next);
-    else onStart!(next, value);
+    const { weightKg, value } = parseSet(textsAt(next), measure);
+    if (weightKg === undefined || value === undefined) markInvalid(next);
+    else onStart!(next, { weightKg, value });
   }
 
   return (
@@ -454,9 +458,9 @@ function ExerciseCard(props: CardProps) {
         {perSide && !sided && <p className="small muted sides-hint">One set = left and right. Check after both.</p>}
         <div className={`${rowClass} set-head`}>
           <span>#</span>
-          <span>Last</span>
+          {!(weighted && timed) && <span>Last</span>}
           {weighted && <span>kg</span>}
-          <span>{measure === "duration" ? "Sec" : "Reps"}</span>
+          <span>{timed ? "Sec" : "Reps"}</span>
           {sided && (
             <>
               <span>L</span>
@@ -498,7 +502,7 @@ function ExerciseCard(props: CardProps) {
           })}
         </ol>
       </div>
-      {measure === "duration" && onStart && next >= 0 && (
+      {timed && onStart && next >= 0 && (
         <button className="btn" onClick={startNext}>
           Start set {next + 1}
           {nextDone && `, ${nextDone === 1 ? "right" : "left"} side`}
@@ -549,7 +553,9 @@ function SetRow(props: SetRowProps) {
   const { className, number, measure, previous, texts, tried, checked, sided, done } = props;
   const { onType, onInvalid, onCheck, onSide, onUncheck } = props;
   const { weightKg, value } = parseSet(texts, measure);
-  const unit = measure === "duration" ? "seconds" : "reps";
+  const unit = isTimed(measure) ? "seconds" : "reps";
+  // No room beside two inputs and two checks.
+  const lastBelow = isWeighted(measure) && isTimed(measure);
   const errors = [
     weightKg === undefined && "Enter a weight above 0 kg.",
     value === undefined && `Enter whole ${unit} above 0.`,
@@ -591,8 +597,8 @@ function SetRow(props: SetRowProps) {
   return (
     <li className={className}>
       <span>{number}</span>
-      <span className="small muted">{previous}</span>
-      {measure === "weight_reps" && field("weight", "weight in kg", weightKg === undefined)}
+      {!lastBelow && <span className="small muted">{previous}</span>}
+      {isWeighted(measure) && field("weight", "weight in kg", weightKg === undefined)}
       {field("value", unit, value === undefined)}
       {sided ? (
         <>
@@ -602,6 +608,7 @@ function SetRow(props: SetRowProps) {
       ) : (
         check("logged")
       )}
+      {lastBelow && <span className="small muted set-last">Last {previous}</span>}
       {showErrors && (
         <p id={errorId} role="alert" className="small invalid">
           {errors.join(" ")}

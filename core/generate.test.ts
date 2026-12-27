@@ -46,6 +46,7 @@ test("the prompt carries goal, minutes, equipment, library, favorites and bans w
   expect(prompt).toContain("77 minutes per week");
   expect(prompt).toContain(JSON.stringify(profile));
   expect(prompt).toContain(WHY_RULE);
+  expect(prompt).toContain('"weight_duration" for timed work holding a load');
   const lineOf = (id: string) => prompt.split("\n").filter((line) => line.includes(`"id":"${id}"`));
   expect(lineOf(marked[0]!.id)).toEqual([expect.stringContaining('"favorite":true')]);
   expect(lineOf(marked[1]!.id)).toEqual([expect.stringContaining('"reason":"hurts"')]);

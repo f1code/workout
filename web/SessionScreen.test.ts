@@ -126,21 +126,21 @@ test("a finishing session locks its list; a save error shows above the clock", (
   expect(render(sets, [], { saveError: "disk full" })).toMatch(/role="alert">Could not save.*disk full.*1:05/);
 });
 
-const carry = [exercise("suitcase-carry", [{ value: 30, weightKg: null }, null, null])];
+const stretch = [exercise("hip-flexor-stretch", [{ value: 30, weightKg: null }, null, null])];
 
 test("a duration card starts its first open set, unless a countdown runs", () => {
-  expect(render(carry)).toContain(">Start set 2<");
-  expect(render(carry, [], { timer: { kind: "rest", endsAt: 70_000 } })).toContain(">Start set 2<");
+  expect(render(stretch)).toContain(">Start set 2<");
+  expect(render(stretch, [], { timer: { kind: "rest", endsAt: 70_000 } })).toContain(">Start set 2<");
   expect(render([exercise("pull-up", [null])])).not.toContain("Start set");
 
-  const work = { kind: "work", exerciseId: "suitcase-carry", index: 1, seconds: 30, side: 2, startsAt: 60_001 } as const;
-  const html = render(carry, [], { timer: work });
+  const work = { kind: "work", exerciseId: "hip-flexor-stretch", index: 1, seconds: 30, weightKg: null, side: 2, startsAt: 60_001 } as const;
+  const html = render(stretch, [], { timer: work });
   expect(html).not.toContain("Start set");
   expect(html).toContain("Set 2, right side");
   expect(html).toMatch(/role="timer">0:25</);
 });
 
-test("only per-side duration sets have two checks; other per-side exercises say what one check covers", () => {
+test("only per-side timed sets have two checks; other per-side exercises say what one check covers", () => {
   const read = (id: string) => {
     const html = render([exercise(id, [null])]);
     return {
@@ -150,15 +150,35 @@ test("only per-side duration sets have two checks; other per-side exercises say 
     };
   };
   const one = ["Set 1 logged"];
-  expect(read("suitcase-carry")).toEqual({ checks: ["Set 1 left", "Set 1 right"], heads: true, hint: false });
+  const two = { checks: ["Set 1 left", "Set 1 right"], heads: true, hint: false };
+  expect(read("suitcase-carry")).toEqual(two);
+  expect(read("hip-flexor-stretch")).toEqual(two);
   expect(read("single-leg-rdl")).toEqual({ checks: one, heads: false, hint: true });
   expect(read("open-book")).toEqual({ checks: one, heads: false, hint: true });
   expect(read("pull-up")).toEqual({ checks: one, heads: false, hint: false });
   expect(read("plank")).toEqual({ checks: one, heads: false, hint: false });
 });
 
+test("a carry has weight and seconds, the last value below them; a set from before weights shows its seconds", () => {
+  const before = [{ value: 40, weightKg: 12.5 }, { value: 30, weightKg: null }];
+  const html = render([exercise("suitcase-carry", [null, null, null])], [exercise("suitcase-carry", before)]);
+  expect(html).toContain('<span>#</span><span>kg</span><span>Sec</span><span>L</span><span>R</span>');
+  expect([...html.matchAll(/set-last">(.*?)<\/span>/g)].map((m) => m[1])).toEqual(["Last 12.5 kg × 40 s", "Last 30 s", "Last –"]);
+  const values = [...html.matchAll(/class="input"[^>]* value="([^"]*)"/g)].map((m) => m[1]);
+  expect(values.slice(0, 2)).toEqual(["", "8"]);
+});
+
+test("a weighted hold, not per side, has weight, seconds and one check", () => {
+  const before = [exercise("suitcase-carry", [{ value: 40, weightKg: 12.5 }])];
+  const html = render([exercise("suitcase-carry", [null])], before, {}, (body) => ({ ...body, perSide: false }));
+  expect(html).toContain("<span>#</span><span>kg</span><span>Sec</span></div>");
+  expect([...html.matchAll(/type="checkbox"[^>]*aria-label="([^"]*)"/g)].map((m) => m[1])).toEqual(["Set 1 logged"]);
+  expect(html).not.toContain("One set = left and right");
+  expect(html).toContain('set-last">Last 12.5 kg × 40 s<');
+});
+
 test("the rest bar counts down, with buttons to shift and skip", () => {
-  const html = render(carry, [], { timer: { kind: "rest", endsAt: 155_001 } });
+  const html = render(stretch, [], { timer: { kind: "rest", endsAt: 155_001 } });
   expect(html).toMatch(/<p>Rest<\/p><p class="num" role="timer">1:30</);
   const buttons = html.slice(html.indexOf('role="timer"')).matchAll(/<button[^>]*>([^<]*)</g);
   expect([...buttons].map((m) => m[1])).toEqual(["−15 s", "+15 s", "Skip"]);

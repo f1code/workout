@@ -1,7 +1,7 @@
 import { cyclePosition, trainedMinutes } from "../core/estimate.ts";
 import { type HistorySession, pick, type PickedSession, type PickInput } from "../core/picker.ts";
 import { loadsFor } from "../core/progression.ts";
-import type { CycleFile, LoggedSet } from "../core/schema.ts";
+import { type CycleFile, isWeighted, type LoggedSet } from "../core/schema.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const START = Date.UTC(2027, 0, 1);
@@ -41,7 +41,7 @@ export function simulate(
     const session = picker(input);
     const exercises = session.exercises.map(({ exerciseId, slot, sets, target, weightKg }) => {
       const exercise = library.find((e) => e.id === exerciseId)!;
-      const first = exercise.measure === "weight_reps" ? loadsFor(exercise, profile.equipment)[0] : undefined;
+      const first = isWeighted(exercise.measure) ? loadsFor(exercise, profile.equipment)[0] : undefined;
       const set: LoggedSet = { value: target, weightKg: weightKg ?? first ?? null };
       return { exerciseId, slot, restSec: restSec.get(exerciseId)!, sets: Array<LoggedSet>(sets).fill(set) };
     });

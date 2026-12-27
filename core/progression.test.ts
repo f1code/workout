@@ -205,3 +205,60 @@ describe("R9: range changed", () => {
     expect(next("push-up", at20, withRange("push-up", [5, 15]))).toEqual(target(15));
   });
 });
+
+/** 30–60 s, single dumbbell: 2–18 kg in steps of 2. */
+describe("weight_duration", () => {
+  const carry = (...sets: Sets) => after("suitcase-carry", sets);
+  const carryRange = (seconds: [number, number]): Partial<ProgressionInput> => ({
+    prescription: { ...fixture.cycle.prescriptions.find((p) => p.exerciseId === "suitcase-carry")!, seconds },
+  });
+
+  test("first time: bottom of the range, blank weight", () => {
+    expect(next("suitcase-carry", [])).toEqual(target(30));
+  });
+
+  test("R1: every set at one load and at the top: next load, bottom of the range", () => {
+    expect(carry([60, 12], [65, 12])).toEqual(target(30, 14));
+    expect(carry([60, 12], [60, 14])).toEqual(target(60, 14));
+  });
+
+  test("R1, R3: below the top: same load, lowest time + 5%, at least 5 s, up to the top", () => {
+    expect(carry([60, 12], [40, 12])).toEqual(target(45, 12));
+    expect(carry([58, 12])).toEqual(target(60, 12));
+    expect(next("suitcase-carry", [session(2, "suitcase-carry", [[200, 12]])], carryRange([60, 600]))).toEqual(target(210, 12));
+  });
+
+  test("R6: heaviest load at the top: both stay, then the harder variant", () => {
+    const exercise = { ...fixture.library.find((e) => e.id === "suitcase-carry")!, harderVariant: "dead-hang" };
+    expect(after("suitcase-carry", [[60, 18], [70, 18]], { exercise })).toEqual(target(60, 18, true));
+    expect(after("suitcase-carry", [[55, 18]], { exercise })).toEqual(target(60, 18));
+    expect(carry([60, 18])).toEqual(target(60, 18));
+  });
+
+  test("R7: bottom missed twice: the load drops", () => {
+    expect(carry([20, 12])).toEqual(target(30, 12));
+    expect(next("suitcase-carry", [5, 2].map((ago) => session(ago, "suitcase-carry", [[20, 12]])))).toEqual(target(30, 10));
+  });
+
+  test("R8: after 14 days the time drops, under the bottom the load", () => {
+    expect(next("suitcase-carry", [session(20, "suitcase-carry", [[50, 12]])])).toEqual(target(45, 12));
+    expect(next("suitcase-carry", [session(20, "suitcase-carry", [[31, 12]])])).toEqual(target(30, 10));
+  });
+
+  test("R9: range changed: same load, bottom of the new range", () => {
+    const history = [session(2, "suitcase-carry", [[60, 12]], [30, 60])];
+    expect(next("suitcase-carry", history, carryRange([20, 40]))).toEqual(target(20, 12));
+  });
+
+  test("R10, R11: the heaviest load that reached the bottom counts; an unlisted one rises to the next listed", () => {
+    expect(carry([10, 16], [40, 12])).toEqual(target(45, 12));
+    expect(carry([60, 13])).toEqual(target(30, 14));
+  });
+
+  test("sets from before weights: seconds go on, blank weight; a changed range starts at its bottom", () => {
+    expect(carry(40, 45)).toEqual(target(45));
+    expect(carry(60)).toEqual(target(60));
+    const history = [session(2, "suitcase-carry", [60], [30, 60])];
+    expect(next("suitcase-carry", history, carryRange([20, 40]))).toEqual(target(20));
+  });
+});

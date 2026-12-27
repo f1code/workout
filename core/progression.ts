@@ -1,4 +1,4 @@
-import { type Exercise, type LoggedSet, type Prescription, type Profile, rangeOf } from "./schema.ts";
+import { type Exercise, isTimed, isWeighted, type LoggedSet, type Prescription, type Profile, rangeOf } from "./schema.ts";
 
 const GAP_MS = 14 * 24 * 60 * 60 * 1000;
 const REPS_PAST_TOP = 5;
@@ -46,11 +46,13 @@ export function nextTarget({ exercise, prescription, equipment, history, now }: 
   if (!last) return next(bottom, null);
   const afterGap = hasGap(history, last.startedAt, now);
 
-  if (exercise.measure !== "weight_reps") {
+  const timed = isTimed(exercise.measure);
+  const raised = (low: number) => inRange(low + (timed ? Math.max(5, Math.round(low / 20)) : 1));
+
+  if (!isWeighted(exercise.measure)) {
     const low = lowest(last.sets);
     if (afterGap) return next(inRange(Math.floor(less10Percent(low))), null);
-    const step = exercise.measure === "reps" ? 1 : Math.max(5, Math.round(low / 20));
-    return next(inRange(low + step), null, low >= top);
+    return next(raised(low), null, low >= top);
   }
 
   const { load, low } = atCountingLoad(last);
@@ -59,8 +61,8 @@ export function nextTarget({ exercise, prescription, equipment, history, now }: 
   const rangeChanged = last.range[0] !== bottom || last.range[1] !== top;
 
   if (afterGap) {
-    const reps = Math.floor(less10Percent(low));
-    return rangeChanged || reps < bottom ? drop() : next(Math.min(reps, top), load);
+    const value = Math.floor(less10Percent(low));
+    return rangeChanged || value < bottom ? drop() : next(Math.min(value, top), load);
   }
   if (rangeChanged) return next(bottom, load);
 
@@ -70,9 +72,10 @@ export function nextTarget({ exercise, prescription, equipment, history, now }: 
     if (!loads.length) return next(top, load);
     const heavier = loads.find((kg) => kg > load);
     if (heavier !== undefined) return next(bottom, heavier);
+    if (timed) return next(top, load, true);
     return next(Math.min(low + 1, top + REPS_PAST_TOP), load, low >= top + REPS_PAST_TOP);
   }
-  return next(inRange(low + 1), load);
+  return next(raised(low), load);
 }
 
 type Exposure = { startedAt: number; sets: LoggedSet[]; range: Range };
