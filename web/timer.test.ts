@@ -256,6 +256,7 @@ async function withAudio() {
       contexts.push(this);
     }
     resume = vi.fn(async () => {});
+    suspend = vi.fn(async () => {});
     close = vi.fn(() => Promise.reject(new Error("closed")));
     createOscillator() {
       const beep = { frequency: {}, connect() {}, start() {}, stop() {}, disconnect: vi.fn() };
@@ -315,6 +316,30 @@ test("a return to the front gives the context another second", async () => {
   expect(isSoundOff(60_999)).toBe(false);
   expect(isSoundOff(61_000)).toBe(true);
   expect(contexts[0]!.resume).toHaveBeenCalledTimes(2);
+});
+
+test("after a return a stopped clock gets one restart without a tap, then the notice", async () => {
+  const { isSoundOff, restartSound, resumeSound, unlockSound, contexts } = await withAudio();
+  unlockSound(0);
+  const [audio] = contexts as [(typeof contexts)[0]];
+  Object.assign(audio, { state: "running", currentTime: 5 });
+  restartSound(5_000);
+  expect(audio.suspend, "the clock moves").not.toHaveBeenCalled();
+  resumeSound(60_000);
+  audio.resume.mockClear();
+  restartSound(60_999);
+  expect(audio.suspend).not.toHaveBeenCalled();
+  restartSound(61_000);
+  await vi.waitFor(() => expect(audio.resume).toHaveBeenCalledOnce());
+  expect(audio.suspend).toHaveBeenCalledOnce();
+  expect(isSoundOff(61_999)).toBe(false);
+  expect(isSoundOff(62_000)).toBe(true);
+  restartSound(63_000);
+  expect(audio.suspend, "one try").toHaveBeenCalledOnce();
+  resumeSound(70_000);
+  restartSound(71_000);
+  expect(audio.suspend, "one per return").toHaveBeenCalledTimes(2);
+  expect(contexts).toHaveLength(1);
 });
 
 test("a beep on a clock that has just stopped is dropped", async () => {

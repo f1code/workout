@@ -34,6 +34,7 @@ import {
   loadTimer,
   logSets,
   type Run,
+  restartSound,
   resumeSound,
   saveTimer,
   signal,
@@ -110,6 +111,7 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
     if (!ticking) return;
     const interval = setInterval(() => {
       setNow(Date.now());
+      restartSound(Date.now());
       checkSound();
     }, 250);
     return () => clearInterval(interval);

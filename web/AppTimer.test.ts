@@ -1133,6 +1133,7 @@ test("a carry's countdown keeps its weight over a reload, and logs it", async ()
 
 test("with a dead audio context the running bar says so, not under a sheet; a tap makes a new one", async () => {
   const contexts: { state: string; currentTime: number }[] = [];
+  const suspend = vi.fn(async () => {});
   vi.stubGlobal("AudioContext", class {
     state = "running";
     currentTime = 0;
@@ -1140,6 +1141,7 @@ test("with a dead audio context the running bar says so, not under a sheet; a ta
       contexts.push(this);
     }
     resume = async () => {};
+    suspend = suspend;
     close = async () => {};
   });
   await openSession();
@@ -1174,4 +1176,10 @@ test("with a dead audio context the running bar says so, not under a sheet; a ta
   expect(notice(), "a second to recover after a return").toBeNull();
   await later(7_000);
   expect(notice()).not.toBeNull();
+
+  suspend.mockClear();
+  contexts.at(-1)!.state = "running";
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  await later(8_000);
+  expect(suspend, "a restart without a tap").toHaveBeenCalledOnce();
 });

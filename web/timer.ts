@@ -152,6 +152,8 @@ const SOUND_OFF_MS = 1_000;
 let audio: AudioContext | undefined;
 /** The audio clock when it last moved. iOS can stop it and still say "running". */
 let heard = { clock: 0, at: 0 };
+/** Since the last return to the front, or on this context. */
+let restarted = false;
 
 /** Call it on every tick: it compares the audio clock with the last call. */
 export function isSoundOff(now: number): boolean {
@@ -165,7 +167,21 @@ export function isSoundOff(now: number): boolean {
 /** On return to the front. The context gets a second to recover. */
 export function resumeSound(now: number) {
   heard.at = now;
+  restarted = false;
   audio?.resume().catch(() => {});
+}
+
+/**
+ * Call it on every tick. After an app switch iOS can say "running" with a stopped clock: `resume()` alone does nothing then.
+ * One try: iOS may refuse without a tap, and a loop could keep the sound dead.
+ */
+export function restartSound(now: number) {
+  if (restarted || audio?.state !== "running" || !isSoundOff(now)) return;
+  restarted = true;
+  // The notice waits for the result.
+  heard.at = now;
+  const stopped = audio;
+  stopped.suspend().then(() => stopped.resume()).catch(() => {});
 }
 
 /** Browsers start sound only from a tap. After another app took the audio, iOS may never resume a context: a new one replaces it. */
@@ -177,6 +193,7 @@ export function unlockSound(now: number) {
       dead?.close().catch(() => {});
       audio = new AudioContext();
       heard = { clock: audio.currentTime, at: now };
+      restarted = false;
     }
     audio?.resume().catch(() => {});
   } catch {
@@ -185,7 +202,7 @@ export function unlockSound(now: number) {
 }
 
 /** Temporary, for the phone test of task 48. */
-export const soundReport = () => (audio ? `${audio.state}, clock ${audio.currentTime.toFixed(1)}` : "no context");
+export const soundReport = () => (audio ? `${audio.state}, clock ${audio.currentTime.toFixed(1)}${restarted ? ", restarted" : ""}` : "no context");
 
 export function signal(beeps: 1 | 2, now: number) {
   if (beeps === 2) navigator.vibrate?.([200, 150, 200]);
