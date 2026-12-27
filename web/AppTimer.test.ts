@@ -615,8 +615,8 @@ test("a set logged under the open swap sheet closes it for good", async () => {
   vi.mocked(Date.now).mockReturnValue(NOW + 120_000);
   await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
   expect(document.querySelector("dialog")).toBeNull();
-  expect(document.querySelector<HTMLInputElement>('[aria-label="Set 1 logged"]')!.checked).toBe(true);
-  await check(1);
+  expect(sides(1)).toEqual([true, true]);
+  await tapSide(1, "left");
   expect(document.querySelector("dialog")).toBeNull();
 });
 
@@ -850,4 +850,175 @@ test.each([[1, 0], [3, 0], [5, 1]])("a swap after %i swapped-out sessions asks %
   await tapFirstCandidate();
   expect(confirm).toHaveBeenCalledTimes(asked);
   expect(document.querySelector("dialog")).toBeNull();
+});
+
+const box = (n: number, side: string) => field(`Set ${n} ${side}`);
+const sides = (n: number) => [box(n, "left").checked, box(n, "right").checked];
+const tapSide = (n: number, side: "left" | "right") => tap(box(n, side));
+const seconds = (n: number) => field(`Set ${n} seconds`);
+const barText = () => document.querySelector(".timer-run")?.textContent;
+/** The app's clock, in seconds after the start. */
+const clockAt = async (after: number) => {
+  vi.mocked(Date.now).mockReturnValue(NOW + after * 1000);
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+};
+
+/** Waits for the write: a late one would reach the next test. */
+const barSays = async (text: string, kind: "rest" | "work") => {
+  expect(barText()).toContain(text);
+  await vi.waitFor(() => expect(stored()?.timer.kind).toBe(kind));
+};
+/** The plank has one logged and one open set. */
+const openCarry = (log: Row["log"] = [null, null]) =>
+  openSession({ exerciseId: "suitcase-carry", target: 30, log }, [{ exerciseId: "plank", log: [{ value: 9, weightKg: null }, null] }]);
+const finishAsks = async (question: string) => {
+  const confirm = answerConfirm(false);
+  await tap(button("Finish"));
+  expect(confirm.mock.calls).toEqual([[question]]);
+};
+
+test.each([["left", "right"], ["right", "left"]] as const)("%s first: the second check logs the set and starts the rest", async (first, second) => {
+  await openCarry();
+  await tapSide(1, first);
+  expect(sides(1)).toEqual([first === "left", first === "right"]);
+  expect(seconds(1).readOnly).toBe(false);
+  expect(barText()).toBeUndefined();
+  await finishAsks("Finish? 3 sets not logged.");
+  expect(button(`Start set 1, ${second} side`)).toBeDefined();
+  await tapSide(1, second);
+  expect(sides(1)).toEqual([true, true]);
+  expect(seconds(1).readOnly).toBe(true);
+  await barSays("Rest", "rest");
+  expect(button("Start set 2")).toBeDefined();
+});
+
+test("the second check of the last set opens the next exercise", async () => {
+  await openCarry([null]);
+  await tapSide(1, "right");
+  expect(cardName()).toBe("Suitcase carry");
+  await tapSide(1, "left");
+  expect(cardName()).toBe("Forearm plank");
+  await barSays("Rest", "rest");
+});
+
+test("a first check keeps a running rest", async () => {
+  await openCarry();
+  await tapSide(1, "left");
+  await tapSide(1, "right");
+  await clockAt(20);
+  await tapSide(2, "left");
+  await barSays("Rest0:40", "rest");
+});
+
+test.each(["left", "right"] as const)("uncheck %s of a logged set: the set opens, the other side stays checked", async (side) => {
+  await openCarry([{ value: 20, weightKg: null }, null]);
+  await tapSide(1, side);
+  expect(sides(1)).toEqual([side === "right", side === "left"]);
+  expect(seconds(1).value).toBe("20");
+  await finishAsks("Finish? 3 sets not logged.");
+  await tapSide(1, side === "left" ? "right" : "left");
+  expect(sides(1)).toEqual([false, false]);
+});
+
+test("invalid seconds show at the first check, which does not count", async () => {
+  await openCarry();
+  await type("Set 1 seconds", "0");
+  await tapSide(1, "right");
+  expect(document.querySelector("[role=alert]")!.textContent).toBe("Enter whole seconds above 0.");
+  expect(sides(1)).toEqual([false, false]);
+});
+
+test("a countdown checks left when its run ends, right when the set logs", async () => {
+  await openCarry();
+  await tap(button("Start set 1"));
+  await clockAt(10);
+  expect(barText()).toContain("Set 1, left side");
+  await clockAt(17);
+  await tap(button("Stop"));
+  expect(sides(1)).toEqual([true, false]);
+  expect(seconds(1).value).toBe("12");
+  await clockAt(23);
+  expect(barText()).toContain("Set 1, right side");
+  await clockAt(34);
+  expect(sides(1)).toEqual([true, true]);
+  expect(seconds(1).value).toBe("12");
+  await barSays("Rest", "rest");
+});
+
+test("Stop in right's lead-in keeps left and its time, also after a visit to Home", async () => {
+  await openCarry();
+  await tap(button("Start set 1"));
+  await clockAt(17);
+  await tap(button("Stop"));
+  await goHome();
+  await tap(button("Resume workout"));
+  await tap(button("Stop"));
+  expect(barText()).toBeUndefined();
+  expect(sides(1)).toEqual([true, false]);
+  expect(seconds(1).value).toBe("12");
+  expect(button("Start set 1, right side")).toBeDefined();
+});
+
+test.each([["left", "right"], ["right", "left"]] as const)("with %s checked, Start runs %s only, then logs the set", async (done, runs) => {
+  await openCarry();
+  await tapSide(1, done);
+  await tap(button(`Start set 1, ${runs} side`));
+  await clockAt(10);
+  expect(barText()).toContain(`Set 1, ${runs} side`);
+  await clockAt(35);
+  expect(sides(1)).toEqual([true, true]);
+  await barSays("Rest", "rest");
+});
+
+test("a visit to Home keeps the right check while the left countdown runs", async () => {
+  await openCarry();
+  await type("Set 1 seconds", "20");
+  await tapSide(1, "right");
+  await tap(button("Start set 1, left side"));
+  await goHome();
+  await tap(button("Resume workout"));
+  expect(sides(1)).toEqual([false, true]);
+  expect(seconds(1).value).toBe("20");
+  await clockAt(25);
+  expect(sides(1)).toEqual([true, true]);
+  await barSays("Rest", "rest");
+});
+
+test("a check on the running set stops its countdown, unless the seconds are invalid", async () => {
+  await openCarry();
+  await tap(button("Start set 1"));
+  await type("Set 1 seconds", "");
+  await tapSide(1, "left");
+  expect(button("Stop")).toBeDefined();
+  await type("Set 1 seconds", "30");
+  await tapSide(1, "left");
+  expect(barText()).toBeUndefined();
+  expect(sides(1)).toEqual([true, false]);
+
+  await tap(button("Start set 1, right side"));
+  await tapSide(1, "left");
+  expect(barText(), "an uncheck").toBeUndefined();
+  expect(sides(1)).toEqual([false, false]);
+
+  await tapSide(1, "left");
+  await tap(button("Start set 1, right side"));
+  await tapSide(1, "right");
+  await barSays("Rest", "rest");
+});
+
+test("a check on another set leaves the countdown running", async () => {
+  await openCarry();
+  await tap(button("Start set 1"));
+  await tapSide(2, "left");
+  expect(barText()).toContain("Get ready");
+  await tapSide(2, "right");
+  await barSays("Get ready", "work");
+});
+
+test("a half-checked set resets on a visit to Home", async () => {
+  await openCarry();
+  await tapSide(1, "left");
+  await goHome();
+  await tap(button("Resume workout"));
+  expect(sides(1)).toEqual([false, false]);
 });

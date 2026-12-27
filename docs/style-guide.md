@@ -129,7 +129,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Secondary: transparent, `--ink` border and text.
 - Link drawn as a button (Watch video): secondary, no underline.
 - Reshuffle: secondary, full width, session setup, between the status line and the exercises. Invalid minutes: disabled, "Reshuffle (check minutes)". When the new session has no new main exercise, the status line says "About 28 min. Reshuffle found no other main exercise."
-- Start set: secondary, full width of the card, below the set rows. Names the first open row ("Start set 2"). `duration` only; hidden while a countdown runs.
+- Start set: secondary, full width of the card, below the set rows. Names the first open row ("Start set 2"), and the side when the other is checked ("Start set 2, right side"). `duration` only; hidden while a countdown runs.
 - Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Discard session, Sign out, Add a set, Remove set, Past sets, Swap, Remove, Add back, Never again.
 - Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
 - Pressed: `scale(0.97)` over `--fast`.
@@ -153,6 +153,8 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Check: 48 × 48, `--surface` with `--border` edge; checked: `--accent` fill, `--accent-edge` border, `--on-accent` tick.
 - Checked row: inputs lose border and fill, values stay `--ink`.
 - `reps` and `duration` measures drop the weight column: `1.25rem 1fr 4rem 3rem`. 1200 s needs the wider input.
+- Per-side `duration`: two checks under "L" and "R", `1.25rem 1fr 4rem 3rem 3rem`, labeled "Set 1 left" and "Set 1 right". One side checked: the inputs stay editable. A logged set shows both checked.
+- Other per-side exercises: one check. Above the header row in `--muted` `--text-s`: "One set = left and right. Check after both."
 - At 320 px the last value may wrap.
 - Below the rows: Add a set, Remove set (quiet).
 
@@ -232,7 +234,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 **Timer bar.** `position: sticky; bottom: 0`, full column width, bottom padding `--space-3`. The browser reserves its height. The bar takes the free space of a short session, so Finish keeps its place when the bar grows. `scroll-padding-bottom` has one rule per bar state: measure again when the bar changes.
 - Between rests: `--surface`, `--stroke` `--line` top border, one line: session clock left ("24:10", "1:04:10"), "About 16 min left" right, `--text-s` 600. Without open sets: "No sets left".
 - Resting: whole bar turns `--accent` with `--on-accent` text. Adds "Rest" and the countdown at `--text-num` on the left; −15 s, +15 s and Skip (secondary buttons, `--on-accent` border) on the right.
-- Countdown: same yellow bar. Label "Get ready", "Set 2", "Set 2, first side" or "Set 2, second side", time at `--text-num`, Stop on the right.
+- Countdown: same yellow bar. Label "Get ready", "Set 2", "Set 2, left side" or "Set 2, right side", time at `--text-num`, Stop on the right.
 - At 320 px the rest buttons wrap below the time.
 - The time uses `role="timer"`.
 

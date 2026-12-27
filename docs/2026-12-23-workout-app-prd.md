@@ -136,10 +136,10 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 - L1 M Exercise list in order, current one expanded. Tapping a collapsed row expands it; checking the last set expands the next exercise.
 - L2 M `measure` drives inputs: `weight_reps` (weight + reps), `reps`, `duration`.
-- L3 M Set row: target, previous value, input prefilled with target, check.
+- L3 M Set row: target, previous value, input prefilled with target, check. Per-side duration sets: a check for left and one for right, one value for both; uneven sides: enter the lower. Either goes first; the second logs the set. One side checked: the set stays open, and the check resets on a reload or a visit to Home, except while the other side's countdown runs.
 - L4 M Check starts rest timer for `restSec`, replacing a running rest; ±15 s and skip; no rest at 0 s or without open sets: the check then ends a running rest without a sound, as does a skip that leaves no open set. Rest ends with sound and vibration. Timer and session clock sit in a sticky bottom bar. A locked phone or another app in front may mute the sound; the iPhone silent switch does. iPhones do not vibrate.
-- L5 M Duration sets: countdown with start/stop; logs actual seconds. 5 s lead-in before each run. Per side: one start runs both sides, side two as long as side one, and logs one value.
-- L6 M Per-side exercises show "each side".
+- L5 M Duration sets: countdown with start/stop; logs actual seconds. 5 s lead-in before each run. Per side: one start runs left, then right as long as left, and logs one value. One side checked: start runs the other only. A check or uncheck on the running set stops its countdown.
+- L6 M Per-side exercises show "each side". Those without a duration keep one check per set and say "One set = left and right. Check after both."
 - L7 M Add or remove a set.
 - L8 M The how-to sheet of the open card (H1) also holds the actions on its exercise: swap, skip, favorite, never again. A harder variant's sheet does not. For a banned exercise never again reads "Restore". Skip drops the open sets and keeps the logged ones; the row stays, with "Add back". Swap and skip stop a countdown of that exercise, which logs nothing; a rest keeps running.
 - L9 L Add an exercise from the cycle.

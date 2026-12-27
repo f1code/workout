@@ -136,8 +136,25 @@ test("a duration card starts its first open set, unless a countdown runs", () =>
   const work = { kind: "work", exerciseId: "suitcase-carry", index: 1, seconds: 30, side: 2, startsAt: 60_001 } as const;
   const html = render(carry, [], { timer: work });
   expect(html).not.toContain("Start set");
-  expect(html).toContain("Set 2, second side");
+  expect(html).toContain("Set 2, right side");
   expect(html).toMatch(/role="timer">0:25</);
+});
+
+test("only per-side duration sets have two checks; other per-side exercises say what one check covers", () => {
+  const read = (id: string) => {
+    const html = render([exercise(id, [null])]);
+    return {
+      checks: [...html.matchAll(/type="checkbox"[^>]*aria-label="([^"]*)"/g)].map((m) => m[1]),
+      heads: /<span>L<\/span><span>R<\/span>/.test(html),
+      hint: html.includes("One set = left and right. Check after both."),
+    };
+  };
+  const one = ["Set 1 logged"];
+  expect(read("suitcase-carry")).toEqual({ checks: ["Set 1 left", "Set 1 right"], heads: true, hint: false });
+  expect(read("single-leg-rdl")).toEqual({ checks: one, heads: false, hint: true });
+  expect(read("open-book")).toEqual({ checks: one, heads: false, hint: true });
+  expect(read("pull-up")).toEqual({ checks: one, heads: false, hint: false });
+  expect(read("plank")).toEqual({ checks: one, heads: false, hint: false });
 });
 
 test("the rest bar counts down, with buttons to shift and skip", () => {

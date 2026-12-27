@@ -33,8 +33,11 @@ import { startWork, type Timer } from "./timer.ts";
 
 const SCREEN_ON_MS = 15 * 60 * 1000;
 
-/** `texts`: set once the user types. `tried`: the user checked the row with an invalid value. */
-type Draft = { texts?: SetTexts; tried?: boolean };
+/** 1 = left, 2 = right. */
+type Side = 1 | 2;
+
+/** `texts`: set once the user types. `tried`: the user checked the row with an invalid value. `done`: the one side checked. */
+type Draft = { texts?: SetTexts; tried?: boolean; done?: Side | undefined };
 
 type SheetKind = "how-to" | "swap" | "ban";
 
@@ -69,6 +72,16 @@ export function SessionScreen(props: SessionProps) {
   const [sheet, setSheet] = useState<{ kind: SheetKind; exerciseId: string }>();
   const nameRef = useRef<HTMLHeadingElement>(null);
   const finishRef = useRef<HTMLButtonElement>(null);
+
+  // Also after a visit to Home, which drops the drafts.
+  useEffect(() => {
+    if (timer?.kind !== "work") return;
+    const { exerciseId, index, seconds, side, otherDone } = timer;
+    const done = side === 2 ? 1 : otherDone ? 2 : undefined;
+    if (!done) return;
+    const texts = textsOf({ weightKg: null, value: seconds });
+    setDrafts((drafts) => ({ ...drafts, [`${exerciseId}:${index}`]: { texts, done } }));
+  }, [timer]);
 
   useScreenOn(!!timer || now - updatedAt < SCREEN_ON_MS);
 
@@ -229,12 +242,18 @@ export function SessionScreen(props: SessionProps) {
                 onHowTo={({ id }) => openSheet("how-to", id)}
                 draftOf={(index) => drafts[`${id}:${index}`] ?? {}}
                 onDraft={(index, draft) => setDrafts((drafts) => ({ ...drafts, [`${id}:${index}`]: draft }))}
+                onStopRun={(index) => {
+                  if (timer?.kind === "work" && timer.exerciseId === id && timer.index === index) onTimer(undefined);
+                }}
                 onLog={(log) => onLog(id, log)}
                 onStart={
                   timer?.kind === "work"
                     ? undefined
-                    : (index, seconds) =>
-                        onTimer(startWork({ exerciseId: id, index, seconds }, exercise.perSide, Date.now()))
+                    : (index, seconds) => {
+                        const done = drafts[`${id}:${index}`]?.done;
+                        const side = !exercise.perSide ? null : done === 1 ? 2 : 1;
+                        onTimer(startWork({ exerciseId: id, index, seconds, side, otherDone: done === 2 }, Date.now()));
+                      }
                 }
               />
             );
@@ -384,23 +403,27 @@ type CardProps = {
   onHowTo: (exercise: Exercise) => void;
   draftOf: (index: number) => Draft;
   onDraft: (index: number, draft: Draft) => void;
+  /** Stops the countdown of this set, if one runs. */
+  onStopRun: (index: number) => void;
   onLog: (log: SessionExercise["log"]) => void;
   /** Undefined while a countdown runs. */
   onStart: ((index: number, seconds: number) => void) | undefined;
 };
 
 function ExerciseCard(props: CardProps) {
-  const { nameRef, row, exercise, previous, harder, onHowTo, draftOf, onDraft, onLog, onStart } = props;
+  const { nameRef, row, exercise, previous, harder, onHowTo, draftOf, onDraft, onStopRun, onLog, onStart } = props;
   const { log } = row;
-  const { measure } = exercise;
+  const { measure, perSide } = exercise;
   const cues = exercise.howTo.cues.slice(0, 3).join(", ");
   const weighted = measure === "weight_reps";
+  const sided = perSide && measure === "duration";
   const last = log.length - 1;
   const locked = log.length === 1 ? "only one" : log[last] ? "logged" : undefined;
-  const rowClass = weighted ? "set-row set-row-weight" : "set-row";
+  const rowClass = weighted ? "set-row set-row-weight" : sided ? "set-row set-row-sides" : "set-row";
   const textsAt = (index: number) => draftOf(index).texts ?? prefill(row);
   const markInvalid = (index: number) => onDraft(index, { ...draftOf(index), tried: true });
   const next = log.indexOf(null);
+  const nextDone = draftOf(next).done;
 
   function startNext() {
     const { value } = parseSet(textsAt(next), measure);
@@ -428,11 +451,18 @@ function ExerciseCard(props: CardProps) {
         {cues && <p className="cue">{cues}</p>}
       </div>
       <div>
+        {perSide && !sided && <p className="small muted sides-hint">One set = left and right. Check after both.</p>}
         <div className={`${rowClass} set-head`}>
           <span>#</span>
           <span>Last</span>
           {weighted && <span>kg</span>}
           <span>{measure === "duration" ? "Sec" : "Reps"}</span>
+          {sided && (
+            <>
+              <span>L</span>
+              <span>R</span>
+            </>
+          )}
         </div>
         <ol className="sets">
           {log.map((set, index) => {
@@ -447,14 +477,20 @@ function ExerciseCard(props: CardProps) {
                 texts={set ? textsOf(set) : textsAt(index)}
                 tried={!!draftOf(index).tried}
                 checked={!!set}
+                sided={sided}
+                done={draftOf(index).done}
                 onType={(texts) => onDraft(index, { ...draftOf(index), texts })}
                 onInvalid={() => markInvalid(index)}
                 onCheck={(set) => {
                   onDraft(index, {});
                   onLog(log.with(index, set));
                 }}
-                onUncheck={() => {
-                  onDraft(index, { texts: textsOf(set!) });
+                onSide={(done) => {
+                  onDraft(index, { ...draftOf(index), done });
+                  onStopRun(index);
+                }}
+                onUncheck={(done) => {
+                  onDraft(index, { texts: textsOf(set!), done });
                   onLog(log.with(index, null));
                 }}
               />
@@ -465,6 +501,7 @@ function ExerciseCard(props: CardProps) {
       {measure === "duration" && onStart && next >= 0 && (
         <button className="btn" onClick={startNext}>
           Start set {next + 1}
+          {nextDone && `, ${nextDone === 1 ? "right" : "left"} side`}
         </button>
       )}
       <div className="card-actions">
@@ -495,15 +532,22 @@ type SetRowProps = {
   previous: string;
   texts: SetTexts;
   tried: boolean;
+  /** Logged. */
   checked: boolean;
+  /** Two checks, left and right. */
+  sided: boolean;
+  done: Side | undefined;
   onType: (texts: SetTexts) => void;
   onInvalid: () => void;
   onCheck: (set: LoggedSet) => void;
-  onUncheck: () => void;
+  /** `done`: what stays checked in the open set. */
+  onSide: (done: Side | undefined) => void;
+  onUncheck: (done: Side | undefined) => void;
 };
 
 function SetRow(props: SetRowProps) {
-  const { className, number, measure, previous, texts, tried, checked, onType, onInvalid, onCheck, onUncheck } = props;
+  const { className, number, measure, previous, texts, tried, checked, sided, done } = props;
+  const { onType, onInvalid, onCheck, onSide, onUncheck } = props;
   const { weightKg, value } = parseSet(texts, measure);
   const unit = measure === "duration" ? "seconds" : "reps";
   const errors = [
@@ -513,11 +557,23 @@ function SetRow(props: SetRowProps) {
   const showErrors = tried && errors.length > 0;
   const errorId = `set-${number}-error`;
 
-  function toggle() {
-    if (checked) onUncheck();
+  function toggle(side?: Side) {
+    if (checked) onUncheck(side && (side === 1 ? 2 : 1));
+    else if (side && side === done) onSide(undefined);
     else if (weightKg === undefined || value === undefined) onInvalid();
+    else if (side && !done) onSide(side);
     else onCheck({ weightKg, value });
   }
+
+  const check = (label: string, side?: Side) => (
+    <input
+      type="checkbox"
+      className="check"
+      aria-label={`Set ${number} ${label}`}
+      checked={checked || (!!side && side === done)}
+      onChange={() => toggle(side)}
+    />
+  );
 
   const field = (key: keyof SetTexts, label: string, invalid: boolean) => (
     <input
@@ -538,7 +594,14 @@ function SetRow(props: SetRowProps) {
       <span className="small muted">{previous}</span>
       {measure === "weight_reps" && field("weight", "weight in kg", weightKg === undefined)}
       {field("value", unit, value === undefined)}
-      <input type="checkbox" className="check" aria-label={`Set ${number} logged`} checked={checked} onChange={toggle} />
+      {sided ? (
+        <>
+          {check("left", 1)}
+          {check("right", 2)}
+        </>
+      ) : (
+        check("logged")
+      )}
       {showErrors && (
         <p id={errorId} role="alert" className="small invalid">
           {errors.join(" ")}

@@ -6,7 +6,7 @@ const LEAD_IN_MS = 5_000;
 /** Later than this, the app was suspended and a beep would mislead. */
 const LATE_MS = 2_000;
 
-/** Times are epoch ms. `side`: null unless the exercise is per side. */
+/** Times are epoch ms. `side`: 1 = left, 2 = right, null unless the exercise is per side. */
 const Timer = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("rest"), endsAt: z.int() }),
   z.strictObject({
@@ -15,6 +15,8 @@ const Timer = z.discriminatedUnion("kind", [
     index: z.int().nonnegative(),
     seconds: z.int().positive(),
     side: z.literal([1, 2]).nullable(),
+    /** The right side is checked: the left run logs the set. Absent in timers saved by older versions. */
+    otherDone: z.boolean().optional(),
     /** The lead-in runs before it. */
     startsAt: z.int(),
   }),
@@ -25,15 +27,14 @@ export type Work = Extract<Timer, { kind: "work" }>;
 /** `seconds`: log the running set with them. Else `timer` comes next. */
 export type Step = { at: number; seconds?: number; timer?: Timer };
 
-export const startWork = (set: Pick<Work, "exerciseId" | "index" | "seconds">, perSide: boolean, now: number): Work => ({
+export const startWork = (run: Omit<Work, "kind" | "startsAt">, now: number): Work => ({
   kind: "work",
-  ...set,
-  side: perSide ? 1 : null,
+  ...run,
   startsAt: now + LEAD_IN_MS,
 });
 
 function endRun(work: Work, seconds: number, at: number): Step {
-  if (work.side === 1) return { at, timer: { ...work, seconds, side: 2, startsAt: at + LEAD_IN_MS } };
+  if (work.side === 1 && !work.otherDone) return { at, timer: { ...work, seconds, side: 2, startsAt: at + LEAD_IN_MS } };
   return { at, seconds };
 }
 
@@ -102,7 +103,7 @@ export const countsTo = (timer: Timer, now: number) =>
 export function timerLabel(timer: Timer, now: number): string {
   if (timer.kind === "rest") return "Rest";
   if (now < timer.startsAt) return "Get ready";
-  return `Set ${timer.index + 1}${timer.side ? `, ${timer.side === 1 ? "first" : "second"} side` : ""}`;
+  return `Set ${timer.index + 1}${timer.side ? `, ${timer.side === 1 ? "left" : "right"} side` : ""}`;
 }
 
 /** "0:05", "24:10", "1:04:10". */

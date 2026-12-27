@@ -30,7 +30,7 @@ const session = (logs: Record<string, Log>, restSec = 60) =>
     exercises: Object.entries(logs).map(([exerciseId, log]) => ({ exerciseId, restSec, log })),
   }) as Session;
 
-const work = (perSide = false) => startWork({ exerciseId: "plank", index: 1, seconds: 30 }, perSide, 0);
+const work = (perSide = false) => startWork({ exerciseId: "plank", index: 1, seconds: 30, side: perSide ? 1 : null }, 0);
 const rest = (endsAt: number): Timer => ({ kind: "rest", endsAt });
 
 test("a countdown leads in for 5 s, then logs its seconds at zero", () => {
@@ -41,16 +41,27 @@ test("a countdown leads in for 5 s, then logs its seconds at zero", () => {
   expect(stepAt(timer, 99_000)).toEqual({ at: 35_000, seconds: 30 });
 });
 
-test("a per-side countdown runs side two after another lead-in, then logs once", () => {
+test("a per-side countdown runs right after another lead-in, then logs once", () => {
   const first = work(true);
-  expect(timerLabel(first, 6_000)).toBe("Set 2, first side");
+  expect(timerLabel(first, 6_000)).toBe("Set 2, left side");
   const second = stepAt(first, 35_100)!.timer!;
   expect(second).toEqual({ ...first, side: 2, startsAt: 40_000 });
-  expect(timerLabel(second, 41_000)).toBe("Set 2, second side");
+  expect(timerLabel(second, 41_000)).toBe("Set 2, right side");
   expect(stepAt(second, 70_000)).toEqual({ at: 70_000, seconds: 30 });
 });
 
-test("stop logs whole seconds; side two then runs as long as side one", () => {
+test("with one side checked, the other side's run logs the set", () => {
+  const start = (side: 1 | 2) =>
+    startWork({ exerciseId: "plank", index: 1, seconds: 30, side, otherDone: side === 1 }, 0);
+  expect(timerLabel(start(1), 6_000)).toBe("Set 2, left side");
+  expect(timerLabel(start(2), 6_000)).toBe("Set 2, right side");
+  for (const side of [1, 2] as const) {
+    expect(stepAt(start(side), 35_000)).toEqual({ at: 35_000, seconds: 30 });
+    expect(stopWork(start(side), 17_900)).toEqual({ at: 17_900, seconds: 12 });
+  }
+});
+
+test("stop logs whole seconds; right then runs as long as left", () => {
   expect(stopWork(work(), 17_900)).toEqual({ at: 17_900, seconds: 12 });
   expect(stopWork(work(), 36_000)).toEqual({ at: 35_000, seconds: 30 });
   expect(stopWork(work(true), 17_900)).toEqual({
@@ -144,7 +155,7 @@ test("a countdown that ended while the app was closed logs its set, then the idl
   const body = session({ plank: [null, null] });
   const doc = { id: "session:x", kind: "session", updatedAt: 0, body } as SessionDoc;
   const run = { doc, timer: work(true) };
-  // Side one ends at 35 s, side two at 70 s.
+  // Left ends at 35 s, right at 70 s.
   const minuteLater = openAt(run, 130_000);
   expect(minuteLater.doc).toMatchObject({ updatedAt: 70_000, body: { exercises: [{ log: [null, set] }] } });
   expect(minuteLater).toMatchObject({ timer: undefined, finishedAt: undefined });
@@ -194,6 +205,9 @@ test("a stored timer comes back for its own session and an open set only", () =>
   expect(loadTimer(open)).toBeUndefined();
   saveTimer(open, work());
   expect(loadTimer(open)).toEqual(work());
+  const left = { ...work(true), otherDone: true };
+  saveTimer(open, left);
+  expect(loadTimer(open)).toEqual(left);
   expect(loadTimer(undefined)).toBeUndefined();
   expect(loadTimer({ ...open, startedAt: 8 })).toBeUndefined();
   expect(loadTimer(session({ plank: [null, set] }))).toBeUndefined();
