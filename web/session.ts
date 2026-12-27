@@ -24,7 +24,7 @@ export function liveCycle(docs: StoredDoc[]): CycleDoc | undefined {
     .sort((a, b) => b.updatedAt - a.updatedAt)[0];
 }
 
-export const prescriptionsOf = (docs: StoredDoc[], cycleId: string): Prescription[] =>
+const prescriptionsOf = (docs: StoredDoc[], cycleId: string): Prescription[] =>
   live(docs)
     .filter((doc) => doc.kind === "prescription")
     .filter(({ id }) => id.startsWith(`${cycleId.replace("cycle:", "prescription:")}:`))
