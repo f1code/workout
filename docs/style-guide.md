@@ -181,7 +181,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - From the open card the footer also holds Swap and Skip, secondary, equal width, above Close and Watch video. Not for its harder variant.
 - From the open card, not for its harder variant: Favorite right of the name, Never again (quiet, left) after the text.
 - Favorite: 48 × 48 px star, inline SVG, `--ink`, no border. Outline = off, filled = on, with `aria-pressed`. The sheet stays open.
-- Never again bans at once and opens the reason sheet. Open sets are skipped. For a banned exercise it reads "Restore" and lifts the ban.
+- Never again bans at once and opens the reason sheet. Open sets are skipped. For a banned exercise it reads "Restore", lifts the ban and closes the sheet.
 - Swap and Skip that cannot act stay and say why: "Swap (sets logged)", "No swap", "Skip (all sets logged)".
 - Swap closes the how-to before the swap sheet opens. After Skip the next open card takes the focus; without one, Finish; with Finish disabled, the screen title.
 - Close, Esc, a backdrop tap and the back gesture close it; focus returns to the name.

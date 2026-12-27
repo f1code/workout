@@ -665,7 +665,7 @@ test("a ban without a logged set skips, asks the reason, then offers a swap", as
   expect(button("Swap back to Pull-up"), "banned").toBeUndefined();
 });
 
-test("closing the reason and the swap leaves the banned exercise skipped; Add back keeps the ban", async () => {
+test("closing the reason and the swap leaves the banned exercise skipped; Add back keeps the ban; Restore in the how-to lifts it and closes the sheet", async () => {
   vi.stubGlobal("indexedDB", new IDBFactory());
   const db = await openSession(OPEN, [{ exerciseId: "plank" }]);
   await tap(cardButton());
@@ -681,6 +681,7 @@ test("closing the reason and the swap leaves the banned exercise skipped; Add ba
   await tap(cardButton());
   expect(button("Never again")).toBeUndefined();
   await tap(button("Restore"));
+  expect(document.querySelector("dialog")).toBeNull();
   await storedBan(db, "pull-up", null);
 });
 
