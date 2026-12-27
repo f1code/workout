@@ -242,3 +242,101 @@ test("blocked storage gives no timer and no error", () => {
   saveTimer(open, undefined);
   expect(loadTimer(open)).toBeUndefined();
 });
+
+/** A fresh module: it keeps its context between calls. */
+async function withAudio() {
+  vi.resetModules();
+  const contexts: FakeAudio[] = [];
+  const beeps: { disconnect: ReturnType<typeof vi.fn> }[] = [];
+  class FakeAudio {
+    state = "suspended";
+    currentTime = 0;
+    destination = {};
+    constructor() {
+      contexts.push(this);
+    }
+    resume = vi.fn(async () => {});
+    close = vi.fn(() => Promise.reject(new Error("closed")));
+    createOscillator() {
+      const beep = { frequency: {}, connect() {}, start() {}, stop() {}, disconnect: vi.fn() };
+      beeps.push(beep);
+      return beep;
+    }
+  }
+  vi.stubGlobal("AudioContext", FakeAudio);
+  const sound = await import("./timer.ts");
+  return { ...sound, contexts, beeps };
+}
+
+test("before the first tap sound is off; a tap makes a context, which gets a second to start", async () => {
+  const { isSoundOff, unlockSound, contexts } = await withAudio();
+  expect(isSoundOff(0)).toBe(true);
+  unlockSound(0);
+  expect(isSoundOff(999)).toBe(false);
+  unlockSound(999);
+  expect(contexts).toHaveLength(1);
+  expect(isSoundOff(1_000)).toBe(true);
+});
+
+test.each(["suspended", "interrupted", "running"])("a tap replaces a context that says %s while its clock stands still", async (state) => {
+  const { isSoundOff, unlockSound, signal, contexts, beeps } = await withAudio();
+  unlockSound(0);
+  Object.assign(contexts[0]!, { state: "running", currentTime: 5 });
+  expect(isSoundOff(5_000)).toBe(false);
+  contexts[0]!.state = state;
+  expect(isSoundOff(5_999)).toBe(false);
+  if (state !== "running") signal(2, 5_999);
+  expect(beeps).toHaveLength(0);
+  expect(isSoundOff(6_000)).toBe(true);
+  signal(2, 6_000);
+  expect(beeps).toHaveLength(0);
+  unlockSound(6_000);
+  expect(contexts).toHaveLength(2);
+  expect(contexts[0]!.close).toHaveBeenCalledOnce();
+  expect(contexts[1]!.resume).toHaveBeenCalledOnce();
+  Object.assign(contexts[1]!, { state: "running", currentTime: 0.2 });
+  expect(isSoundOff(7_500)).toBe(false);
+  signal(2, 7_500);
+  expect(beeps).toHaveLength(2);
+});
+
+test("a tap keeps a context whose clock moves, however long ago the last look", async () => {
+  const { unlockSound, contexts } = await withAudio();
+  unlockSound(0);
+  Object.assign(contexts[0]!, { state: "running", currentTime: 60 });
+  unlockSound(60_000);
+  expect(contexts).toHaveLength(1);
+});
+
+test("a return to the front gives the context another second", async () => {
+  const { isSoundOff, resumeSound, unlockSound, contexts } = await withAudio();
+  unlockSound(0);
+  resumeSound(60_000);
+  expect(isSoundOff(60_999)).toBe(false);
+  expect(isSoundOff(61_000)).toBe(true);
+  expect(contexts[0]!.resume).toHaveBeenCalledTimes(2);
+});
+
+test("a beep on a clock that has just stopped is dropped", async () => {
+  vi.useFakeTimers();
+  try {
+    const { unlockSound, signal, contexts, beeps } = await withAudio();
+    unlockSound(0);
+    contexts[0]!.state = "running";
+    signal(1, 500);
+    vi.advanceTimersByTime(999);
+    expect(beeps[0]!.disconnect).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(beeps[0]!.disconnect).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("without Web Audio sound is never off", async () => {
+  vi.resetModules();
+  vi.stubGlobal("AudioContext", undefined);
+  const { isSoundOff, unlockSound } = await import("./timer.ts");
+  unlockSound(0);
+  expect(isSoundOff(5_000)).toBe(false);
+});

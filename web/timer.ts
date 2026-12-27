@@ -147,31 +147,57 @@ export function saveTimer({ startedAt }: Session, timer: Timer | undefined) {
   }
 }
 
-let audio: AudioContext | undefined;
+const SOUND_OFF_MS = 1_000;
 
-export function resumeSound() {
+let audio: AudioContext | undefined;
+/** The audio clock when it last moved. iOS can stop it and still say "running". */
+let heard = { clock: 0, at: 0 };
+
+/** Call it on every tick: it compares the audio clock with the last call. */
+export function isSoundOff(now: number): boolean {
+  // No notice: a tap could not help.
+  if (typeof AudioContext === "undefined") return false;
+  if (!audio) return true;
+  if (audio.state === "running" && audio.currentTime !== heard.clock) heard = { clock: audio.currentTime, at: now };
+  return now - heard.at >= SOUND_OFF_MS;
+}
+
+/** On return to the front. The context gets a second to recover. */
+export function resumeSound(now: number) {
+  heard.at = now;
   audio?.resume().catch(() => {});
 }
 
-/** Browsers start sound only from a tap. */
-export function unlockSound() {
+/** Browsers start sound only from a tap. After another app took the audio, iOS may never resume a context: a new one replaces it. */
+export function unlockSound(now: number) {
   try {
-    audio ??= new AudioContext();
-    resumeSound();
+    if (isSoundOff(now)) {
+      const dead = audio;
+      audio = undefined;
+      dead?.close().catch(() => {});
+      audio = new AudioContext();
+      heard = { clock: audio.currentTime, at: now };
+    }
+    audio?.resume().catch(() => {});
   } catch {
-    // No Web Audio: the timer runs without sound.
+    // The timer runs without sound.
   }
 }
 
-export function signal(beeps: 1 | 2) {
+/** Temporary, for the phone test of task 48. */
+export const soundReport = () => (audio ? `${audio.state}, clock ${audio.currentTime.toFixed(1)}` : "no context");
+
+export function signal(beeps: 1 | 2, now: number) {
   if (beeps === 2) navigator.vibrate?.([200, 150, 200]);
   // A suspended context would play the beeps on resume, too late.
-  if (audio?.state !== "running") return;
+  if (isSoundOff(now) || audio?.state !== "running") return;
   for (let i = 0; i < beeps; i++) {
     const beep = audio.createOscillator();
     beep.frequency.value = 880;
     beep.connect(audio.destination);
     beep.start(audio.currentTime + i * 0.35);
     beep.stop(audio.currentTime + i * 0.35 + 0.2);
+    // A clock that has just stopped would play it when it moves again.
+    setTimeout(() => beep.disconnect(), 1_000);
   }
 }

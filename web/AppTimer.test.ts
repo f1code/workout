@@ -1130,3 +1130,48 @@ test("a carry's countdown keeps its weight over a reload, and logs it", async ()
   await barSays("Rest", "rest");
   await storedLog(db, [{ value: 20, weightKg: 16 }, null]);
 });
+
+test("with a dead audio context the running bar says so, not under a sheet; a tap makes a new one", async () => {
+  const contexts: { state: string; currentTime: number }[] = [];
+  vi.stubGlobal("AudioContext", class {
+    state = "running";
+    currentTime = 0;
+    constructor() {
+      contexts.push(this);
+    }
+    resume = async () => {};
+    close = async () => {};
+  });
+  await openSession();
+  await check(2);
+  const notice = () => document.querySelector(".sound-off");
+  expect(notice()).toBeNull();
+  contexts.at(-1)!.state = "interrupted";
+  const later = (ms: number) => {
+    vi.spyOn(Date, "now").mockReturnValue(NOW + ms);
+    // One real tick.
+    return act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  };
+  await later(2_000);
+  expect(notice()!.textContent).toBe("Sound off.Turn sound on");
+  const before = contexts.length;
+  button("Turn sound on").focus();
+  await tap(button("Turn sound on"));
+  expect(notice()).toBeNull();
+  expect(document.activeElement).toBe(document.querySelector("[role=timer]"));
+  expect(contexts).toHaveLength(before + 1);
+  await tap(button("Pull-up"));
+  contexts.at(-1)!.state = "interrupted";
+  await later(4_000);
+  expect(notice()).toBeNull();
+  await tap(button("Close"));
+  expect(contexts, "a tap in the sheet repairs too").toHaveLength(before + 2);
+
+  contexts.at(-1)!.state = "interrupted";
+  await later(6_000);
+  expect(notice()).not.toBeNull();
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  expect(notice(), "a second to recover after a return").toBeNull();
+  await later(7_000);
+  expect(notice()).not.toBeNull();
+});

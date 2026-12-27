@@ -196,6 +196,7 @@ del.how-to-name { text-decoration-line: underline line-through; }
   color: var(--on-accent); background: var(--accent); border-color: var(--accent-edge);
 }
 .timer-clock { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--text-s); font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.sound-off { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-weight: 600; }
 .timer-run { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-2); }
 .timer-run p:first-child { font-weight: 600; }
 .timer-buttons { display: flex; gap: var(--space-2); }
@@ -204,11 +205,13 @@ del.how-to-name { text-decoration-line: underline line-through; }
 /* Keeps a focused row clear of the sticky bar, which grows with a save error. */
 html:has(.actions-sticky) { scroll-padding-bottom: calc(var(--target-primary) + var(--space-7)); }
 html:has(.actions-sticky [role="alert"]) { scroll-padding-bottom: 16rem; }
-/* Bar heights at 320 px: clock, timer, save error (three lines), both. */
+/* Bar heights at 320 px: clock, timer, save error (three lines), both. Timer and both again with the sound off. */
 html:has(.session-bar) { scroll-padding-bottom: 4rem; }
-html:has(.timer-run) { scroll-padding-bottom: 13rem; }
+html:has(.timer-run) { scroll-padding-bottom: 15rem; }
+html:has(.sound-off) { scroll-padding-bottom: 18.5rem; }
 html:has(.session-error) { scroll-padding-bottom: 14rem; }
-html:has(.session-error + .timer-bar-running) { scroll-padding-bottom: 23rem; }
+html:has(.session-error + .timer-bar-running) { scroll-padding-bottom: 25rem; }
+html:has(.session-error + .timer-bar-running .sound-off) { scroll-padding-bottom: 28.5rem; }
 
 .sheet {
   width: 100%; max-width: 30rem; max-height: 85dvh; margin: auto auto 0; padding: 0; overflow: hidden;

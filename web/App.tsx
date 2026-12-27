@@ -30,6 +30,7 @@ import {
   applyStep,
   beepsAt,
   closesAt,
+  isSoundOff,
   loadTimer,
   logSets,
   type Run,
@@ -69,6 +70,8 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
   const session = unfinishedSession(docs);
   const [timer, setTimer] = useState(() => loadTimer(session?.body));
   const [now, setNow] = useState(Date.now);
+  const [soundOff, setSoundOff] = useState(false);
+  const checkSound = () => setSoundOff(isSoundOff(Date.now()));
   /** When the app last came to the front. */
   const [shownAt, setShownAt] = useState(now);
   const [syncProblem, setSyncProblem] = useState<SyncProblem>();
@@ -80,26 +83,35 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
   useEffect(() => {
     const show = () => {
       if (document.visibilityState !== "visible") return;
-      resumeSound();
+      resumeSound(Date.now());
+      checkSound();
       setNow(Date.now());
       setShownAt(Date.now());
       void syncNow();
     };
+    const unlock = () => {
+      unlockSound(Date.now());
+      checkSound();
+    };
     void syncNow();
     addEventListener("online", syncNow);
     document.addEventListener("visibilitychange", show);
-    addEventListener("click", unlockSound);
+    // Capture: React renders the tap first otherwise, and the notice flashes.
+    addEventListener("click", unlock, true);
     return () => {
       removeEventListener("online", syncNow);
       document.removeEventListener("visibilitychange", show);
-      removeEventListener("click", unlockSound);
+      removeEventListener("click", unlock, true);
     };
   }, []);
 
   const ticking = !!session && (!!timer || screen === "session");
   useEffect(() => {
     if (!ticking) return;
-    const interval = setInterval(() => setNow(Date.now()), 250);
+    const interval = setInterval(() => {
+      setNow(Date.now());
+      checkSound();
+    }, 250);
     return () => clearInterval(interval);
   }, [ticking]);
 
@@ -110,7 +122,7 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
     lastTick.current = now;
     if (!timer || finishing) return;
     const beeps = beepsAt(timer, last, now);
-    if (beeps) signal(beeps);
+    if (beeps) signal(beeps, now);
     const step = stepAt(timer, now);
     if (step) update(applyStep(run!, step));
   }, [now, timer, finishing]);
@@ -318,6 +330,7 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
         updatedAt={run.doc.updatedAt}
         timer={timer}
         now={now}
+        soundOff={soundOff}
         saveError={saveError}
         markError={markError}
         finishing={finishing}

@@ -48,6 +48,7 @@ type SessionProps = {
   updatedAt: number;
   timer: Timer | undefined;
   now: number;
+  soundOff: boolean;
   saveError: string | undefined;
   /** A failed star or ban. */
   markError: string | undefined;
@@ -62,7 +63,7 @@ type SessionProps = {
 };
 
 export function SessionScreen(props: SessionProps) {
-  const { docs, session, updatedAt, timer, now, saveError, markError, finishing } = props;
+  const { docs, session, updatedAt, timer, now, soundOff, saveError, markError, finishing } = props;
   const { onLog, onEdit, onMark, onTimer, onStop, onFinish } = props;
   const { exercises } = session;
   const [current, setCurrent] = useState(() => exercises.find(openCount)?.exerciseId);
@@ -280,6 +281,8 @@ export function SessionScreen(props: SessionProps) {
           minutesLeft={minutesLeft(session, libraryOf(docs))}
           timer={timer}
           now={now}
+          // Not under a sheet: screen readers would miss it.
+          soundOff={soundOff && !sheet}
           inert={finishing}
           onTimer={onTimer}
           onStop={onStop}

@@ -44,6 +44,7 @@ function render(exercises: Exercises, before: Exercises = [], over: Over = {}, c
     updatedAt: 1,
     timer: undefined,
     now: 65_001,
+    soundOff: false,
     saveError: undefined,
     markError: undefined,
     finishing: false,
@@ -137,7 +138,7 @@ test("a duration card starts its first open set, unless a countdown runs", () =>
   const html = render(stretch, [], { timer: work });
   expect(html).not.toContain("Start set");
   expect(html).toContain("Set 2, right side");
-  expect(html).toMatch(/role="timer">0:25</);
+  expect(html).toMatch(/role="timer" tabindex="-1">0:25</);
 });
 
 test("only per-side timed sets have two checks; other per-side exercises say what one check covers", () => {
@@ -179,7 +180,7 @@ test("a weighted hold, not per side, has weight, seconds and one check", () => {
 
 test("the rest bar counts down, with buttons to shift and skip", () => {
   const html = render(stretch, [], { timer: { kind: "rest", endsAt: 155_001 } });
-  expect(html).toMatch(/<p>Rest<\/p><p class="num" role="timer">1:30</);
+  expect(html).toMatch(/<p>Rest<\/p><p class="num" role="timer" tabindex="-1">1:30</);
   const buttons = html.slice(html.indexOf('role="timer"')).matchAll(/<button[^>]*>([^<]*)</g);
   expect([...buttons].map((m) => m[1])).toEqual(["−15 s", "+15 s", "Skip"]);
 });
