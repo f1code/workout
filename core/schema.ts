@@ -30,10 +30,11 @@ export const MEASURES = ["weight_reps", "reps", "duration"] as const;
 export const PHASES = ["base", "build", "peak"] as const;
 
 export const Text = z.string().trim().min(1);
+export const Why = Text.max(200);
 const Id = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "must be kebab-case");
 const Count = z.int().positive();
 
-const unique =
+export const unique =
   <K extends string>(key: K, what: string) =>
   (items: Record<K, string>[], ctx: z.RefinementCtx) => {
     const seen = new Set<string>();
@@ -104,6 +105,8 @@ export const Prescription = z
     exerciseId: Id,
     slot: z.enum(SLOTS),
     focus: z.enum(["goal", "health"]),
+    /** What it trains and how that serves the goal. Optional: older cycles lack it. */
+    why: Why.optional(),
     anchor: z.boolean(),
     anchorByUser: z.boolean(),
     priority: z.int().min(1).max(5),

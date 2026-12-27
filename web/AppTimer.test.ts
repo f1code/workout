@@ -62,8 +62,8 @@ const runningSession = (cycleId: string): Session => ({
 
 type Row = Session["exercises"][number];
 
-/** `swappedOut`: finished sessions before this one that swapped the pull-up out. */
-async function openSession(row: Partial<Row> = {}, others: Partial<Row>[] = [], removed: string[] = [], swappedOut = 0) {
+/** `swappedOut`: finished sessions before this one that swapped the pull-up out. `more`: further docs. */
+async function openSession(row: Partial<Row> = {}, others: Partial<Row>[] = [], removed: string[] = [], swappedOut = 0, more: object[] = []) {
   vi.spyOn(Date, "now").mockReturnValue(NOW);
   const camp = campDocs();
   const cycleId = camp.find(({ kind }) => kind === "cycle")!.id;
@@ -76,7 +76,7 @@ async function openSession(row: Partial<Row> = {}, others: Partial<Row>[] = [], 
     kind: "session",
     body: { ...body, startedAt: i, finishedAt: i, exercises: [], swaps: [{ from: "pull-up", to: "x" }], trainedMinutes: 0 },
   }));
-  const docs = [...camp, ...earlier, { id: `session:${crypto.randomUUID()}`, kind: "session", body }];
+  const docs = [...camp, ...earlier, { id: `session:${crypto.randomUUID()}`, kind: "session", body }, ...more];
   const initialDocs = docs.map((doc) => ({ updatedAt: NOW, deleted: false, unsent: true, ...doc }) as StoredDoc);
   const db = await openDb();
   root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -84,6 +84,21 @@ async function openSession(row: Partial<Row> = {}, others: Partial<Row>[] = [], 
   await tap(button("Resume workout"));
   return db;
 }
+
+test("the how-to shows the why of the session's cycle, not of a newer one", async () => {
+  const camp = campDocs();
+  const cycle = camp.find(({ kind }) => kind === "cycle")!;
+  const prescription = camp.find(({ id }) => id.endsWith(":pull-up") && id.startsWith("prescription:"))!;
+  await openSession({ exerciseId: "scapular-pull-up", suggestHarder: true }, [], [], 0, [
+    { ...cycle, id: "cycle:newer", updatedAt: NOW + 1 },
+    { ...prescription, id: "prescription:newer:pull-up", body: { ...prescription.body, why: "Newer" } },
+  ]);
+  await tap(button("Scapular pull-up"));
+  expect(document.querySelector("dialog section")!.textContent).toMatch(/^WhyLower traps/);
+  await tap(button("Close"));
+  await tap(button("Pull-up"));
+  expect(document.querySelector("dialog section")!.textContent).toMatch(/^WhyLats/);
+});
 
 test("the suggested harder variant opens its own how-to", async () => {
   await openSession({ exerciseId: "scapular-pull-up", suggestHarder: true });

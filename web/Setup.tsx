@@ -20,6 +20,7 @@ import {
   type SessionChange,
   sessionChange,
   type Swaps,
+  whyOf,
   without,
 } from "./session.ts";
 import type { StoredDoc } from "./store.ts";
@@ -211,7 +212,13 @@ export function Setup({ docs, cycle, saveError, markError, onMark, onStart }: Se
           </button>
         </div>
       </div>
-      {howTo && <HowToSheet exercise={howTo} onClose={() => setHowTo(undefined)} />}
+      {howTo && (
+        <HowToSheet
+          exercise={howTo}
+          why={whyOf(docs, opened.cycle.id, howTo.id)}
+          onClose={() => setHowTo(undefined)}
+        />
+      )}
       {swapRow && (
         <SwapSheet
           exercise={exerciseOf(swapRow.exerciseId)}

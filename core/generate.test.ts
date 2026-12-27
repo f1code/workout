@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { fakeModel } from "./fixtures/model.ts";
 import { asNew, proposalOf } from "./fixtures/proposal.ts";
 import windsurfCamp from "./fixtures/windsurf-camp.json" with { type: "json" };
-import { buildPrompt, generate, GenerateInput, type Proposal, proposalJsonSchema, toCycleFile } from "./generate.ts";
+import { buildPrompt, generate, GenerateInput, type Proposal, proposalJsonSchema, toCycleFile, WHY_RULE } from "./generate.ts";
 import { profileJsonSchema } from "./profile.ts";
 import { CycleFile } from "./schema.ts";
 
@@ -45,6 +45,7 @@ test("the prompt carries goal, minutes, equipment, library, favorites and bans w
   expect(prompt).toContain("Climb a wall");
   expect(prompt).toContain("77 minutes per week");
   expect(prompt).toContain(JSON.stringify(profile));
+  expect(prompt).toContain(WHY_RULE);
   const lineOf = (id: string) => prompt.split("\n").filter((line) => line.includes(`"id":"${id}"`));
   expect(lineOf(marked[0]!.id)).toEqual([expect.stringContaining('"favorite":true')]);
   expect(lineOf(marked[1]!.id)).toEqual([expect.stringContaining('"reason":"hurts"')]);
@@ -94,6 +95,13 @@ describe("generate", () => {
     expect(prompts[1]).toContain(prompts[0]);
     expect(prompts[1]).toContain("rest of 301 s exceeds 300 s");
     expect(prompts[1]).toContain(JSON.stringify(bad));
+  });
+
+  test("a prescription without a why goes back to the model", async () => {
+    const { ask, prompts } = fakeModel(broken((p) => { delete (p.prescriptions[0] as { why?: string }).why; }), good);
+    expect(await generate(input, ask)).toEqual({ file: fixture });
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toContain("- prescriptions[0].why: ");
   });
 
   test("fails with the last findings after 3 attempts", async () => {

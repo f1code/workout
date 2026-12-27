@@ -120,6 +120,15 @@ test("a session shows its sets, skipped exercises and the id of a missing exerci
   expect(document.querySelector('.detail [aria-haspopup="dialog"]')).toBeNull();
 });
 
+test("the how-to shows the why of the active cycle, not the session's", async () => {
+  const camp = parse(windsurfCamp) as { docs: StoredDoc[] };
+  const { body } = camp.docs.find((doc) => doc.kind === "prescription" && doc.body.exerciseId === "pull-up")!;
+  await openHistory([OLD, { id: "prescription:old:pull-up", kind: "prescription", body: { ...body, why: "Old" } }]);
+  await tap(sessionRow("old"));
+  await tap(document.querySelector<HTMLElement>('.detail [aria-haspopup="dialog"]')!);
+  expect(document.querySelector("dialog section")!.textContent).toMatch(/^WhyLats/);
+});
+
 test("past sets show the best set and every session, or say there are none", async () => {
   await openHistory();
   await tap(sessionRow("old"));

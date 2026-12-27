@@ -172,7 +172,8 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 **First time badge.** Session screen, collapsed rows only, until a finished session has logged the exercise. "First time" at `--text-s` 600 `--ink`, no border, no fill.
 
 **How-to sheet.** Native `<dialog>` at the bottom edge, max 30 rem wide, max 85dvh high, `--surface`, top corners `--radius-surface`, backdrop black at 50%.
-- Exercise name, then Setup, Steps, Cues, Mistakes; headings `--text-m` 600. An empty section is left out.
+- Exercise name, then Why, Setup, Steps, Cues, Mistakes; headings `--text-m` 600. An empty section is left out.
+- Why: one or two sentences, at most 200 characters. Main muscles first, then how they serve the goal, or general health: "Lats and grip. Holds the boom on long runs." No dose, no schedule.
 - Text scrolls. Footer stays: Close, Watch video, both secondary. No yellow: the sheet has no primary action.
 - From the open card the footer also holds Swap and Skip, secondary, equal width, above Close and Watch video. Not for its harder variant.
 - From the open card, not for its harder variant: Favorite right of the name, Never again (quiet, left) after the text.

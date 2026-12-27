@@ -24,6 +24,7 @@ import {
   swapIn,
   swapOptions,
   textsOf,
+  whyOf,
 } from "./session.ts";
 import { CloseButton, SheetOpener } from "./Sheet.tsx";
 import type { StoredDoc } from "./store.ts";
@@ -267,6 +268,7 @@ export function SessionScreen(props: SessionProps) {
       {sheet?.kind === "how-to" && (
         <HowToSheet
           exercise={exerciseOf(sheet.exerciseId)}
+          why={whyOf(docs, session.pick.state.cycleId, sheet.exerciseId)}
           besideTitle={sheetRow && <Star exercise={exerciseOf(sheetRow.exerciseId)} onMark={onMark} />}
           choices={
             sheetRow && (

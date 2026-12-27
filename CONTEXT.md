@@ -37,7 +37,7 @@ What the user trains from while pursuing one goal: phases plus a prescription fo
 _Avoid_: Program, plan, block
 
 **Prescription**:
-One exercise's role and dose within one cycle: slot, focus, anchor or rotating, priority, phases, sets, range, rest.
+One exercise's purpose, role and dose within one cycle: why, slot, focus, anchor or rotating, priority, phases, sets, range, rest.
 _Avoid_: Program entry, assignment
 
 **Phase**:

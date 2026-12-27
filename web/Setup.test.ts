@@ -11,6 +11,8 @@ import { parse } from "./transfer.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let root: Root | undefined;
+/** Changes the docs under the open screen, as a sync does. */
+let sync: (change: (docs: StoredDoc[]) => StoredDoc[]) => void;
 afterEach(async () => {
   await act(async () => root?.unmount());
   document.body.replaceChildren();
@@ -57,6 +59,7 @@ async function open(only?: string[], swappedOut: string[] = [], failMarks = fals
   root = createRoot(document.body.appendChild(document.createElement("div")));
   function Host() {
     const [live, setLive] = useState(docs);
+    sync = setLive;
     const [markError, setMarkError] = useState<string>();
     const onMark = (id: string, mark: Mark) => {
       if (failMarks) return setMarkError("disk full");
@@ -93,6 +96,27 @@ test("each picked exercise has a how-to button with its name and dose", async ()
     expect(labeled(`Remove ${name!.textContent}`)).not.toBeNull();
     expect(dose!.textContent).toMatch(/^\d+ sets? of \d+ /);
   }
+});
+
+test("the how-to opens with the why of the cycle on screen, also after a sync", async () => {
+  await open(["pull-up"]);
+  const why = () => document.querySelector("dialog section")!.textContent;
+  await tap(document.querySelector<HTMLElement>(".rows [aria-haspopup=dialog]")!);
+  expect(why()).toMatch(/^WhyLats/);
+
+  const withWhy = (doc: StoredDoc, why: string) => ({ ...doc, body: { ...doc.body, why } }) as StoredDoc;
+  await act(async () =>
+    sync((docs) => {
+      const cycle = docs.find(({ kind }) => kind === "cycle")!;
+      const prescription = docs.find(({ kind }) => kind === "prescription")!;
+      return [
+        { ...cycle, id: "cycle:newer", updatedAt: 2 },
+        { ...withWhy(prescription, "Newer cycle."), id: "prescription:newer:pull-up" },
+        ...docs.map((doc) => (doc === prescription ? withWhy(doc, "Synced.") : doc)),
+      ];
+    }),
+  );
+  expect(why()).toBe("WhySynced.");
 });
 
 test("reshuffle shows another session, which the same minutes keep", async () => {

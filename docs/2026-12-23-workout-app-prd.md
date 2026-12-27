@@ -61,7 +61,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 - P2 M One active cycle per user; older cycles archived.
 - P3 M Generation shows progress; user may leave the screen; result appears when ready. It may pause on "AI has questions" (P11).
 - P4 M Result: 3 phases, 25–30 exercises for the user's equipment: 4–6 anchors per phase, 12–15 rotating main exercises, plus warmups and cooldowns. Goal-specific and general-health work; at least one health anchor per phase.
-- P5 M New exercises and prescriptions carry the fields in §8.
+- P5 M New exercises and prescriptions carry the fields in §8. Each prescription says why the exercise is in the cycle (`why`), reused library exercises included.
 - P6 M Invalid output never reaches the user: system regenerates, max 2 retries, then shows an error with retry.
 - P7 S Regenerate with comment: free-text steer ("less jumping, more grip").
 - P8 M User accepts the cycle to activate it. New exercises enter the library on acceptance; rejected proposals leave nothing.
@@ -166,7 +166,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 ### 6.11 How-to
 
-- H1 M Tap the exercise name (in the expanded card during a session, anywhere else in lists) → sheet: setup, steps, cues, mistakes, "Watch video". Exception: swap candidates, where a tap swaps.
+- H1 M Tap the exercise name (in the expanded card during a session, anywhere else in lists) → sheet: why, setup, steps, cues, mistakes, "Watch video". Why: what the exercise trains and how that serves the goal, from the session's cycle; in history, from the active cycle. No text or no prescription there: no section. Exception: swap candidates, where a tap swaps.
 - H2 M Video: `videoUrl` when pinned, else YouTube search for `videoQuery`.
 - H3 M Text works offline; video button disabled offline.
 - H4 S Open card shows up to three cues inline; collapsed rows badge never-done exercises.
@@ -282,6 +282,7 @@ Prescription (one exercise in one cycle):
   "exerciseId": "pallof-press",
   "slot": "core",            // warmup|power|strength|accessory|core|conditioning|cooldown
   "focus": "goal",           // goal | health
+  "why": "Deep abs and obliques. Keeps the trunk steady against the sail's pull.", // ≤ 200 chars; optional, absent in older cycles
   "anchor": true,
   "anchorByUser": false,
   "priority": 4,             // 1-5, set by AI

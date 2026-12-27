@@ -7,14 +7,14 @@ import { HowToSheet, VideoLink } from "./HowTo.tsx";
 
 const [exercise] = CycleFile.parse(windsurfCamp).library as [Exercise];
 
-const texts = (howTo: Exercise["howTo"]) => {
-  const html = renderToStaticMarkup(createElement(HowToSheet, { exercise: { ...exercise, howTo }, onClose() {} }));
+const texts = (howTo: Exercise["howTo"], why?: string) => {
+  const html = renderToStaticMarkup(createElement(HowToSheet, { exercise: { ...exercise, howTo }, why, onClose() {} }));
   return [...html.matchAll(/<(?:h3|p|li)>(.*?)<\//g)].map((m) => m[1]);
 };
 
 test("the sheet shows its sections in order", () => {
   const howTo = { setup: "Stand", steps: ["Step"], cues: ["Cue"], mistakes: ["Mistake"] };
-  expect(texts(howTo)).toEqual(["Setup", "Stand", "Steps", "Step", "Cues", "Cue", "Mistakes", "Mistake"]);
+  expect(texts(howTo, "Lats")).toEqual(["Why", "Lats", "Setup", "Stand", "Steps", "Step", "Cues", "Cue", "Mistakes", "Mistake"]);
 });
 
 test("the sheet omits empty sections", () => {

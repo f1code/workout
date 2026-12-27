@@ -104,6 +104,11 @@ test("accepts the sample cycle", () => {
   expect(CycleFile.parse(sample)).toEqual(sample);
 });
 
+test("a prescription holds a why of up to 200 characters, trimmed", () => {
+  const file = CycleFile.parse(sampleWith({ "cycle.prescriptions.0.why": ` ${"x".repeat(200)} ` }));
+  expect(file.cycle.prescriptions.map((p) => p.why)).toEqual(["x".repeat(200), undefined]);
+});
+
 const squat = "cycle.prescriptions.0";
 const plank = "cycle.prescriptions.1";
 
@@ -133,6 +138,8 @@ describe("rejects", () => {
     ["ban date with time", { "library.1.ban.date": "2026-12-25T10:00:00Z" }, "library.1.ban.date", /ISO date/],
     ["goal over 500 chars", { "cycle.goal": "x".repeat(501) }, "cycle.goal", /500/],
     ["prescription without phases", { [`${squat}.phases`]: [] }, `${squat}.phases`, />=1/],
+    ["blank why", { [`${squat}.why`]: " " }, `${squat}.why`, />=1/],
+    ["why over 200 chars", { [`${squat}.why`]: "x".repeat(201) }, `${squat}.why`, /200/],
     ["unknown field", { "cycle.weeks": 12 }, "cycle", /weeks/],
   ])("%s", (_name, changes, path, reason) => {
     const result = CycleFile.safeParse(sampleWith(changes));

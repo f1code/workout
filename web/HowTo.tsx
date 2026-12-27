@@ -4,6 +4,7 @@ import { Sheet } from "./Sheet.tsx";
 
 type SheetProps = {
   exercise: Exercise;
+  why: string | undefined;
   besideTitle?: ReactNode;
   choices?: ReactNode;
   onClose: () => void;
@@ -11,7 +12,7 @@ type SheetProps = {
   children?: ReactNode;
 };
 
-export function HowToSheet({ exercise, besideTitle, choices, onClose, children }: SheetProps) {
+export function HowToSheet({ exercise, why, besideTitle, choices, onClose, children }: SheetProps) {
   const { setup, steps, cues, mistakes } = exercise.howTo;
   const online = useOnline();
   return (
@@ -22,6 +23,12 @@ export function HowToSheet({ exercise, besideTitle, choices, onClose, children }
       choices={choices}
       onClose={onClose}
     >
+      {why && (
+        <section>
+          <h3>Why</h3>
+          <p>{why}</p>
+        </section>
+      )}
       {setup.trim() && (
         <section>
           <h3>Setup</h3>

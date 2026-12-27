@@ -5,12 +5,14 @@ import { BackButton, ExerciseGroups } from "./Setup.tsx";
 import {
   finishedSessions,
   libraryOf,
+  liveCycle,
   loggedCount,
   loggedSets,
   recordOf,
   type SessionDoc,
   type SessionExercise,
   setsText,
+  whyOf,
 } from "./session.ts";
 import { SheetOpener } from "./Sheet.tsx";
 import type { StoredDoc } from "./store.ts";
@@ -40,6 +42,7 @@ export function History({ docs, place, onPlace }: HistoryProps) {
   const library = libraryOf(docs);
   const exerciseOf = (id: string | undefined) => library.find((e) => e.id === id);
   const exercise = exerciseOf(exerciseId);
+  const cycle = liveCycle(docs);
 
   const sessionId = session?.id;
   const last = useRef({ sessionId, exerciseId });
@@ -108,7 +111,13 @@ export function History({ docs, place, onPlace }: HistoryProps) {
           <BackButton />
         </div>
       </div>
-      {howTo && <HowToSheet exercise={howTo} onClose={() => setHowTo(undefined)} />}
+      {howTo && (
+        <HowToSheet
+          exercise={howTo}
+          why={cycle && whyOf(docs, cycle.id, howTo.id)}
+          onClose={() => setHowTo(undefined)}
+        />
+      )}
     </main>
   );
 }

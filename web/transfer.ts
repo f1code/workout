@@ -5,7 +5,7 @@ import { type Change, Doc, type StoredDoc } from "./store.ts";
 
 const FORMAT = "workout-backup";
 
-const Backup = z
+export const Backup = z
   .strictObject({
     format: z.literal(FORMAT),
     version: z.literal(1, "this app reads version 1 only"),

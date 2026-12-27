@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { SECONDS_PER_REP, SETUP_SECONDS } from "./estimate.ts";
 import { type Finding, lint } from "./lint.ts";
-import { Cycle, CycleFile, Exercise, isMain, Library, PATTERNS, PHASES, Prescription, Profile, SLOTS } from "./schema.ts";
+import { Cycle, CycleFile, Exercise, isMain, Library, PATTERNS, PHASES, Prescription, Profile, SLOTS, Why } from "./schema.ts";
 
 export const RETRIES = 2;
 
@@ -44,7 +44,7 @@ export const Proposal = z.strictObject({
   exercises: z.array(Exercise.omit({ videoUrl: true, favorite: true, ban: true })),
   phases: z.strictObject({ base: ProposalPhase, build: ProposalPhase, peak: ProposalPhase }),
   prescriptions: z.array(
-    z.strictObject({ exerciseId, slot, focus, anchor, priority, phases, sets, minSets, low: Count, high: Count, restSec }),
+    z.strictObject({ exerciseId, slot, focus, why: Why, anchor, priority, phases, sets, minSets, low: Count, high: Count, restSec }),
   ),
 });
 export type Proposal = z.infer<typeof Proposal>;
@@ -63,6 +63,9 @@ export function outputJsonSchema(type: z.ZodType): object {
 }
 
 export const proposalJsonSchema = () => outputJsonSchema(Proposal);
+
+// 150, under the schema's 200: a slight overrun costs no retry.
+export const WHY_RULE = `"why" tells the user what the exercise is for, in one or two sentences, at most 150 characters: the main muscles first, then how that serves the goal, or general health for focus "health". Purpose only: no dose, no schedule. Example for a windsurfing goal: "Lats and grip. Holds the boom on long runs."`;
 
 export function buildPrompt({ profile, library, goal, minutesPerWeek }: GenerateInput): string {
   const usable = library
@@ -115,6 +118,7 @@ ${banned.join("\n") || "(none)"}
 - Each phase has 4–6 main anchors, at least one of them with focus "health".
 - Priority is an integer from 1 to 5. Rotating exercises use at least 3 distinct priorities; no priority is held by more than half of them.
 - low ≤ high and minSets ≤ sets; all are positive integers. Each prescription names at least one phase.
+- Each prescription has a "why", reused exercises included. ${WHY_RULE}
 - Reps: 1–30. Seconds: 10–1200 in slot conditioning, 10–120 in every other slot. restSec: 0–300.
 - Time at the top of the range: a warmup at most 3 min at minSets, a cooldown at most 2 min at minSets, every exercise at most 25 min at sets.
 - "equipment" lists names from the profile, spelled the same, for every new or prescribed exercise; empty for none.

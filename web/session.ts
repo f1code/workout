@@ -2,7 +2,7 @@ import { cyclePosition as sumPosition, openSeconds, trainedMinutes as estimateTr
 import {
   type HistorySession, type PickedExercise, type PickedSession, type PickInput, swapCandidates,
 } from "../core/picker.ts";
-import { type Cycle, type Exercise, isMain, LoggedSet, rangeOf, type Session, SessionMinutes } from "../core/schema.ts";
+import { type Cycle, type Exercise, isMain, LoggedSet, type Prescription, rangeOf, type Session, SessionMinutes } from "../core/schema.ts";
 import type { Change, StoredDoc } from "./store.ts";
 
 export type CycleDoc = Extract<StoredDoc, { kind: "cycle" }>;
@@ -21,6 +21,15 @@ export function liveCycle(docs: StoredDoc[]): CycleDoc | undefined {
     .filter((doc) => doc.kind === "cycle")
     .sort((a, b) => b.updatedAt - a.updatedAt)[0];
 }
+
+export const prescriptionsOf = (docs: StoredDoc[], cycleId: string): Prescription[] =>
+  live(docs)
+    .filter((doc) => doc.kind === "prescription")
+    .filter(({ id }) => id.startsWith(`${cycleId.replace("cycle:", "prescription:")}:`))
+    .map(({ body }) => body);
+
+export const whyOf = (docs: StoredDoc[], cycleId: string, exerciseId: string) =>
+  prescriptionsOf(docs, cycleId).find((p) => p.exerciseId === exerciseId)?.why;
 
 const sessions = (docs: StoredDoc[]): SessionDoc[] =>
   live(docs)
@@ -137,11 +146,7 @@ export function pickInput(
     e.harderVariant && leftOut.includes(e.harderVariant) ? { ...e, harderVariant: null } : e,
   );
   const ids = new Set(library.map(({ id }) => id));
-  const prefix = cycle.id.replace("cycle:", "prescription:");
-  const prescriptions = live(docs)
-    .filter((doc) => doc.kind === "prescription")
-    .filter(({ id }) => id.startsWith(`${prefix}:`))
-    .map(({ body }) => body)
+  const prescriptions = prescriptionsOf(docs, cycle.id)
     // A backup's docs are checked one by one, so it can miss an exercise.
     .filter(({ exerciseId }) => ids.has(exerciseId) && !leftOut.includes(exerciseId));
   const history = finishedSessions(docs).map(

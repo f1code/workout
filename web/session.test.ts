@@ -35,6 +35,7 @@ import {
   setText,
   type Swaps,
   unfinishedSession,
+  whyOf,
   withLog,
 } from "./session.ts";
 import { type Change, Doc, openDb, put, readAll, type StoredDoc } from "./store.ts";
@@ -98,6 +99,18 @@ test("pick input takes the newest live cycle and its live prescriptions only", (
   const input = pickInput(docs, cycle, { now: NOW, seed: 7 });
   expect(input.cycle.prescriptions).toEqual(prescriptions.slice(2).map(({ body }) => body));
   expect(input).toMatchObject({ history: [], cyclePosition: 0, now: NOW, seed: 7 });
+});
+
+test("the why comes from the live prescription in the given cycle", () => {
+  const docs = fixtureDocs();
+  const { id } = liveCycle(docs)!;
+  const prescription = docs.find((doc) => doc.kind === "prescription" && doc.body.exerciseId === "pull-up")!;
+  const other = { ...prescription, id: "prescription:other:pull-up", body: { ...prescription.body, why: "Other" } } as StoredDoc;
+  const all = [other, ...docs];
+  expect(whyOf(all, id, "pull-up")).toMatch(/^Lats/);
+  expect(whyOf(all, "cycle:other", "pull-up")).toBe("Other");
+  expect(whyOf(all, "cycle:other", "plank")).toBeUndefined();
+  expect(whyOf([{ ...other, deleted: true }], "cycle:other", "pull-up")).toBeUndefined();
 });
 
 test("a session keeps its pick input, the remaining exercises and this proposal's removals", () => {
