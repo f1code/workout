@@ -422,7 +422,7 @@ test("sign out stops when its sync brings another screen", async () => {
   expect(await readAll(db)).toHaveLength(1);
 });
 
-test("the sign-out dialog and the refused-sync notice name what the server does not have", async () => {
+test("the sign-out dialog names what the server does not have, the refused-sync notice where to export", async () => {
   serve(() => ({ docs: [], cursor: 0 }));
   const cycle = newerCycle();
   const db = await openStored(cycle);
