@@ -1131,9 +1131,12 @@ test("a carry's countdown keeps its weight over a reload, and logs it", async ()
   await storedLog(db, [{ value: 20, weightKg: 16 }, null]);
 });
 
-test("with a dead audio context the running bar says so, not under a sheet; a tap makes a new one", async () => {
-  const contexts: { state: string; currentTime: number }[] = [];
-  const suspend = vi.fn(async () => {});
+// Shared: the app keeps its last context from test to test.
+const contexts: { state: string; currentTime: number }[] = [];
+const suspend = vi.fn(async () => {});
+
+/** A session with a running rest and a fake audio context. */
+async function openWithAudio() {
   vi.stubGlobal("AudioContext", class {
     state = "running";
     currentTime = 0;
@@ -1146,14 +1149,23 @@ test("with a dead audio context the running bar says so, not under a sheet; a ta
   });
   await openSession();
   await check(2);
-  const notice = () => document.querySelector(".sound-off");
+  contexts.at(-1)!.state = "running";
+  // The last test left a later time.
+  await comeBack();
+}
+
+const notice = () => document.querySelector(".sound-off");
+const later = (ms: number) => {
+  vi.spyOn(Date, "now").mockReturnValue(NOW + ms);
+  // One real tick.
+  return act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+};
+const comeBack = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+
+test("with a dead audio context the running bar says so, not under a sheet; a tap makes a new one and keeps the focus in the bar", async () => {
+  await openWithAudio();
   expect(notice()).toBeNull();
   contexts.at(-1)!.state = "interrupted";
-  const later = (ms: number) => {
-    vi.spyOn(Date, "now").mockReturnValue(NOW + ms);
-    // One real tick.
-    return act(() => new Promise((resolve) => setTimeout(resolve, 300)));
-  };
   await later(2_000);
   expect(notice()!.textContent).toBe("Sound off.Turn sound on");
   const before = contexts.length;
@@ -1168,18 +1180,21 @@ test("with a dead audio context the running bar says so, not under a sheet; a ta
   expect(notice()).toBeNull();
   await tap(button("Close"));
   expect(contexts, "a tap in the sheet repairs too").toHaveLength(before + 2);
+});
 
+test("after a return a dead audio context gets a second to recover, a stopped clock a restart without a tap", async () => {
+  await openWithAudio();
   contexts.at(-1)!.state = "interrupted";
-  await later(6_000);
+  await later(2_000);
   expect(notice()).not.toBeNull();
-  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
-  expect(notice(), "a second to recover after a return").toBeNull();
-  await later(7_000);
+  await comeBack();
+  expect(notice()).toBeNull();
+  await later(3_000);
   expect(notice()).not.toBeNull();
 
   suspend.mockClear();
   contexts.at(-1)!.state = "running";
-  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
-  await later(8_000);
-  expect(suspend, "a restart without a tap").toHaveBeenCalledOnce();
+  await comeBack();
+  await later(4_000);
+  expect(suspend).toHaveBeenCalledOnce();
 });

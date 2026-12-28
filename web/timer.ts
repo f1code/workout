@@ -201,9 +201,6 @@ export function unlockSound(now: number) {
   }
 }
 
-/** Temporary, for the phone test of task 48. */
-export const soundReport = () => (audio ? `${audio.state}, clock ${audio.currentTime.toFixed(1)}${restarted ? ", restarted" : ""}` : "no context");
-
 export function signal(beeps: 1 | 2, now: number) {
   if (beeps === 2) navigator.vibrate?.([200, 150, 200]);
   // A suspended context would play the beeps on resume, too late.

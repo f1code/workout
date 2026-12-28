@@ -236,7 +236,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Between rests: `--surface`, `--stroke` `--line` top border, one line: session clock left ("24:10", "1:04:10"), "About 16 min left" right, `--text-s` 600. Without open sets: "No sets left".
 - Resting: whole bar turns `--accent` with `--on-accent` text. Adds "Rest" and the countdown at `--text-num` on the left; −15 s, +15 s and Skip (secondary buttons, `--on-accent` border) on the right.
 - Countdown: same yellow bar. Label "Get ready", "Set 2", "Set 2, left side" or "Set 2, right side", time at `--text-num`, Stop on the right.
-- Sound off: while a timer runs, a row between clock and time: "Sound off." at 600 with `role="alert"`, "Turn sound on" (secondary) on the right. Any tap in the app does the same. Not under a sheet. Skip and Stop keep their place.
+- Sound off: while a timer runs, a row between clock and time: "Sound off." at 600 with `role="alert"`, "Turn sound on" (secondary) on the right. Any tap in the app does the same. The focus goes from the button to the time. Not under a sheet. Skip and Stop keep their place.
 - At 320 px the rest buttons wrap below the time.
 - The time uses `role="timer"`.
 

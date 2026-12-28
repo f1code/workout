@@ -207,11 +207,11 @@ html:has(.actions-sticky) { scroll-padding-bottom: calc(var(--target-primary) + 
 html:has(.actions-sticky [role="alert"]) { scroll-padding-bottom: 16rem; }
 /* Bar heights at 320 px: clock, timer, save error (three lines), both. Timer and both again with the sound off. */
 html:has(.session-bar) { scroll-padding-bottom: 4rem; }
-html:has(.timer-run) { scroll-padding-bottom: 15rem; }
-html:has(.sound-off) { scroll-padding-bottom: 18.5rem; }
+html:has(.timer-run) { scroll-padding-bottom: 13rem; }
+html:has(.sound-off) { scroll-padding-bottom: 16.5rem; }
 html:has(.session-error) { scroll-padding-bottom: 14rem; }
-html:has(.session-error + .timer-bar-running) { scroll-padding-bottom: 25rem; }
-html:has(.session-error + .timer-bar-running .sound-off) { scroll-padding-bottom: 28.5rem; }
+html:has(.session-error + .timer-bar-running) { scroll-padding-bottom: 23rem; }
+html:has(.session-error + .timer-bar-running .sound-off) { scroll-padding-bottom: 26.5rem; }
 
 .sheet {
   width: 100%; max-width: 30rem; max-height: 85dvh; margin: auto auto 0; padding: 0; overflow: hidden;

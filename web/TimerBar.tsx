@@ -1,4 +1,4 @@
-import { clockText, countsTo, shiftRest, soundReport, type Timer, timerLabel } from "./timer.ts";
+import { clockText, countsTo, shiftRest, type Timer, timerLabel } from "./timer.ts";
 
 type TimerBarProps = {
   startedAt: number;
@@ -31,13 +31,12 @@ export function TimerBar({ startedAt, minutesLeft, timer, now, soundOff, inert, 
           <button ref={passFocus} className="btn">Turn sound on</button>
         </div>
       )}
-      {timer && <p className="small">Sound: {soundReport()}</p>}
       {timer && (
         // Keyed: a reused button would keep the focus under a new label.
         <div key={timer.kind} className="timer-run">
           <div>
-            <p>{timerLabel(timer, now)}</p>
-            <p className="num" role="timer" tabIndex={-1}>
+            <p id="timer-label">{timerLabel(timer, now)}</p>
+            <p className="num" role="timer" aria-labelledby="timer-label" tabIndex={-1}>
               {clockText(Math.ceil((countsTo(timer, now) - now) / 1000))}
             </p>
           </div>
