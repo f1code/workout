@@ -67,7 +67,22 @@ export const proposalJsonSchema = () => outputJsonSchema(Proposal);
 // 150, under the schema's 200: a slight overrun costs no retry.
 export const WHY_RULE = `"why" tells the user what the exercise is for, in one or two sentences, at most 150 characters: the main muscles first, then how that serves the goal, or general health for focus "health". Purpose only: no dose, no schedule. Example for a windsurfing goal: "Lats and grip. Holds the boom on long runs."`;
 
-export function buildPrompt({ profile, library, goal, minutesPerWeek }: GenerateInput): string {
+export const DOSE_TERMS = `- "measure": "weight_duration" for timed work holding a load, such as loaded carries and weighted holds; "duration" for timed work without one.
+- "low" and "high": the target range per set, in seconds for measures "duration" and "weight_duration", else in reps. Per side for "perSide" exercises.
+- "minSets": sets when time is short. "restSec": rest after each set.`;
+
+export const TIME_TERM = `- Time of one exercise in seconds: sets × (work + restSec) + ${SETUP_SECONDS}. work = reps × ${SECONDS_PER_REP}, or the seconds; doubled when "perSide".`;
+
+export const LIBRARY_RULES = `- Never prescribe a banned exercise or add it again. Reason "hurts" also bars the same movement under another name.
+- "exercises" holds new exercises only. Each needs an id and a name that no library or banned exercise has. Ids are kebab-case.`;
+
+export const DOSE_LIMITS = `- Reps: 1–30. Seconds: 10–1200 in slot conditioning, 10–120 in every other slot. restSec: 0–300.`;
+
+export const EXERCISE_RULES = `- Every new or prescribed exercise with measure "weight_reps" or "weight_duration" names exactly one equipment item with loads.
+- "harderVariant" is null or the id of a new or library exercise.
+- Each new exercise has setup text, at least 2 how-to steps, cues, mistakes, and a non-empty "videoQuery" for a YouTube search. Write no URL.`;
+
+export function libraryText(library: Exercise[]): string {
   const usable = library
     .filter((e) => !e.ban)
     .map(({ id, name, pattern, measure, perSide, equipment, favorite }) =>
@@ -76,6 +91,14 @@ export function buildPrompt({ profile, library, goal, minutesPerWeek }: Generate
   const banned = library
     .filter((e) => e.ban)
     .map(({ id, name, ban }) => JSON.stringify({ id, name, reason: ban!.reason ?? "not given" }));
+  return `# Library: exercises the user knows
+${usable.join("\n") || "(empty)"}
+
+# Banned exercises, with the user's reason
+${banned.join("\n") || "(none)"}`;
+}
+
+export function buildPrompt({ profile, library, goal, minutesPerWeek }: GenerateInput): string {
   return `Design a personal training cycle for this user.
 
 # Goal
@@ -89,28 +112,21 @@ An app picks each session of 15–120 minutes from your prescriptions for the cu
 ${JSON.stringify(profile)}
 "loads" are the available weights in kg; an item with an empty list has none.
 
-# Library: exercises the user knows
-${usable.join("\n") || "(empty)"}
-
-# Banned exercises, with the user's reason
-${banned.join("\n") || "(none)"}
+${libraryText(library)}
 
 # Terms
 - Slots: ${SLOTS.join(", ")}.
 - Main exercise: any slot except warmup and cooldown. Rotating exercise: a main exercise with "anchor": false.
 - Patterns: ${PATTERNS.join(", ")}.
-- "measure": "weight_duration" for timed work holding a load, such as loaded carries and weighted holds; "duration" for timed work without one.
-- "low" and "high": the target range per set, in seconds for measures "duration" and "weight_duration", else in reps. Per side for "perSide" exercises.
-- "minSets": sets when time is short. "restSec": rest after each set.
+${DOSE_TERMS}
 - "slotWeights": emphasis of each main slot in the phase, above 0. Shift them across phases to suit the goal.
 - "focus": "goal" for work specific to the goal, "health" for general health. Include both.
-- Time of one exercise in seconds: sets × (work + restSec) + ${SETUP_SECONDS}. work = reps × ${SECONDS_PER_REP}, or the seconds; doubled when "perSide".
+${TIME_TERM}
 
 # Rules for the library
 - Reuse library exercises where they fit: write only their prescription, never list them in "exercises".
 - Prefer favorites that fit the goal. You may leave a favorite out.
-- Never prescribe a banned exercise or add it again. Reason "hurts" also bars the same movement under another name.
-- "exercises" holds new exercises only. Each needs an id and a name that no library or banned exercise has. Ids are kebab-case.
+${LIBRARY_RULES}
 - Respect the profile's limitations and experience.
 
 # Rules for the cycle
@@ -120,25 +136,36 @@ ${banned.join("\n") || "(none)"}
 - Priority is an integer from 1 to 5. Rotating exercises use at least 3 distinct priorities; no priority is held by more than half of them.
 - low ≤ high and minSets ≤ sets; all are positive integers. Each prescription names at least one phase.
 - Each prescription has a "why", reused exercises included. ${WHY_RULE}
-- Reps: 1–30. Seconds: 10–1200 in slot conditioning, 10–120 in every other slot. restSec: 0–300.
+${DOSE_LIMITS}
 - Time at the top of the range: a warmup at most 3 min at minSets, a cooldown at most 2 min at minSets, every exercise at most 25 min at sets.
 - "equipment" lists names from the profile, spelled the same, for every new or prescribed exercise; empty for none.
-- Every new or prescribed exercise with measure "weight_reps" or "weight_duration" names exactly one equipment item with loads.
-- "harderVariant" is null or the id of a new or library exercise.
-- Each new exercise has setup text, at least 2 how-to steps, cues, mistakes, and a non-empty "videoQuery" for a YouTube search. Write no URL.`;
+${EXERCISE_RULES}`;
+}
+
+type Proposed = Pick<Proposal, "exercises"> & { prescriptions: Pick<Prescription, "exerciseId">[] };
+
+/** Drops new exercises that no prescription or harder variant names. */
+export function extendLibrary(library: Exercise[], { exercises, prescriptions }: Proposed): Exercise[] {
+  const named = new Set([...prescriptions.map((p) => p.exerciseId), ...exercises.map((e) => e.harderVariant)]);
+  const added = exercises
+    .filter((e) => named.has(e.id))
+    .map((e): Exercise => ({ ...e, videoUrl: null, favorite: false, ban: null }));
+  return [...library, ...added];
+}
+
+export function toPrescription(
+  library: Exercise[],
+  source: Prescription["source"],
+  { low, high, ...p }: Proposal["prescriptions"][number],
+): Prescription {
+  const exercise = library.find((e) => e.id === p.exerciseId);
+  const range = exercise && isTimed(exercise.measure) ? "seconds" : "reps";
+  return { ...p, [range]: [low, high], anchorByUser: false, source, replaces: null };
 }
 
 export function toCycleFile({ profile, library, goal, minutesPerWeek }: GenerateInput, proposal: Proposal): CycleFile {
   const { base, build, peak } = proposal.phases;
-  const named = new Set([
-    ...proposal.prescriptions.map((p) => p.exerciseId),
-    ...proposal.exercises.map((e) => e.harderVariant),
-  ]);
-  const added = proposal.exercises
-    .filter((e) => named.has(e.id))
-    .map((e): Exercise => ({ ...e, videoUrl: null, favorite: false, ban: null }));
-  const all = [...library, ...added];
-  const timed = new Set(all.filter((e) => isTimed(e.measure)).map((e) => e.id));
+  const all = extendLibrary(library, proposal);
   return {
     profile,
     library: all,
@@ -151,13 +178,7 @@ export function toCycleFile({ profile, library, goal, minutesPerWeek }: Generate
         { name: "build", ...build },
         { name: "peak", ...peak },
       ],
-      prescriptions: proposal.prescriptions.map(({ low, high, ...p }) => ({
-        ...p,
-        [timed.has(p.exerciseId) ? "seconds" : "reps"]: [low, high],
-        anchorByUser: false,
-        source: "generated",
-        replaces: null,
-      })),
+      prescriptions: proposal.prescriptions.map((p) => toPrescription(all, "generated", p)),
     },
   };
 }

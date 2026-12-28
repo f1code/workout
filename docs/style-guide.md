@@ -130,7 +130,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Link drawn as a button (Watch video): secondary, no underline.
 - Reshuffle: secondary, full width, session setup, between the status line and the exercises. Invalid minutes: disabled, "Reshuffle (check minutes)". When the new session has no new main exercise, the status line says "About 28 min. Reshuffle found no other main exercise."
 - Start set: secondary, full width of the card, below the set rows. Names the first open row ("Start set 2"), and the side when the other is checked ("Start set 2, right side"). `duration` and `weight_duration` only; hidden while a countdown runs.
-- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Discard session, Sign out, Add a set, Remove set, Past sets, Swap, Remove, Add back, Never again, and Restore in Cycle review.
+- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Import backup, Discard session, Sign out, Add a set, Remove set, Past sets, Swap, Remove, Add back, Never again, and Restore in Cycle review.
 - Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
 - Pressed: `scale(0.97)` over `--fast`.
 
@@ -218,7 +218,9 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 
 **Resume banner.** Home, above "Resume workout", while a session is unfinished and has a logged set or a running timer, or for 12 hours after a swap or a skip. "Session in progress" at 600, below it "5 of 14 sets logged, started 18:05" in `--muted` `--text-s`. The total leaves out the open sets of skipped exercises. No card, no fill. While it shows, Discard session (quiet) sits between "Resume workout" and "View history". Its dialog: "Discard session? 5 logged sets will not count.", or "Discard session? No sets logged."
 
-**Home buttons.** In order: Start or Resume workout (primary), Discard session (quiet, see Resume banner), View history (secondary), Review cycle (secondary), Export data, Sign out (quiet).
+**Home buttons.** In order: Start or Resume workout (primary), Discard session (quiet, see Resume banner), View history (secondary), Review cycle (secondary), Export data, Import backup, Sign out (quiet).
+
+**Import backup.** Merges a backup of the same cycle into the app, per item the later edit. Below the button, plain text with `role="status"`: "Imported kettlebells.json", or "Nothing new in kettlebells.json". The error list shows above the button. It refuses a cycle file and a backup of another active cycle.
 
 **List and detail.** `.columns`: list first, detail second; `.columns-open` once a row is picked.
 - Below 48 rem: one column shows, the list or the detail. From 48 rem: both, gap `--space-6`. Without a pick the detail says "Select a session." or "Select an exercise." in `--muted`.
@@ -285,7 +287,7 @@ Ink dumbbell on a full-bleed `--accent` square. Glyph fits the maskable safe zon
 ## Wording
 
 - Use `CONTEXT.md` terms: cycle, phase, cycle position, session, exercise, set, swap, skip.
-- Sentence case. Buttons start with a verb and say what happens: "Start workout", "Import a file", "Load the example cycle", "Export data", "Sign in", "Create passkey".
+- Sentence case. Buttons start with a verb and say what happens: "Start workout", "Import a file", "Load the example cycle", "Export data", "Import backup", "Sign in", "Create passkey".
 - Units in full with a space: "12 h 40 of 27 h", "90 s rest", "About 16 min left".
 - Errors name the file, the path and the fix. No apology, no exclamation mark.
 - Empty state says what to do next.

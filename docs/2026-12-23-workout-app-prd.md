@@ -91,6 +91,8 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 - E9 M Requested exercises pass the lint (§9.4).
 - E10 M Limit: 20 requests per day, replacements included.
 
+Command line, before the screen exists: `server/request.ts` takes a backup and a request, adds up to 5 main exercises (E2, E3, E6, E9) and writes a backup that the app merges (S4). Notes say what it left out and why, in place of the offers in E3 and E4. The user reviews the printout and the file. No daily limit.
+
 ### 6.5 Ban ("Never again")
 
 - N1 M "Never again" on any exercise (how-to sheet in a session, cycle review, finish screen) bans it at once, offline too. Optional reason: hurts, dislike, no equipment, too hard, boring. The app asks for it after the ban; that sheet also holds Restore.
@@ -204,7 +206,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 - S1 M Everything works offline except sign-in, sign-out, generation, revision, exercise requests, video.
 - S2 M Changes on one device appear on the other once both have been online.
 - S3 M Latest edit wins per item, by the time of the edit; at equal times the server's copy wins. Items: exercise, prescription, session, profile.
-- S4 M Export and import all data as JSON.
+- S4 M Export and import all data as JSON. With a cycle in the app, import merges a backup of that cycle: S3 per item, at equal times the app's copy stays.
 - S5 M Installable on the phone home screen.
 - S6 M A running session stays on its device and reaches the other when finished.
 - S7 M A new device offers import only after its first pull. Two devices that each loaded a cycle: the newest counts, and sessions of the other stop counting toward the cycle position.
@@ -423,10 +425,10 @@ Decided 2026-12-25; see `docs/adr/`. Hosting (image, Dokku app) ships with the M
 - Push and pull need the header `X-User`: the user id in `localStorage`. The server answers 401 when it differs from the sign-in session's user, as after someone else enrolls in the same browser. Neither renews the sign-in session.
 - Session doc keeps pick input `{state, now, seed, pickerVersion}` and its trained minutes; `state` is `{cycleId, cyclePosition, minutes}`: references, no snapshot; each logged exercise keeps its `restSec`, so trained minutes stay computable after a revision drops the prescription. `trainedMinutes` is null until `finishedAt` is set, then frozen. Each exercise has `log`: one `{value, weightKg}` per set row, null = not logged; `value` is reps or seconds, `weightKg` is null without weight. Each exercise also keeps its `weightKg` target (null = none, or the user enters it), the `range` it is logged under and `suggestHarder`, so sync or a reload mid-session moves no target. The three are optional: older sessions lack them. `skipped` is true on an exercise the user skipped, absent otherwise; its `log` keeps the nulls. Three more are present only when not empty: `pick.shown` (the main picks of each proposal a reshuffle replaced), `pick.leftOut` (the exercises removed or swapped out before a reshuffle) and `swaps` (`{from, to}` in order, before start and mid-session; swapping back drops the entry). `removed` holds ids after the swaps. Replay: pick without `leftOut`, apply `swaps`, drop `removed`. Feedback doc keeps a full replay snapshot.
 - The running timer sits in `localStorage`, tagged with the session's `startedAt`; it never syncs.
-- Four LLM operations. Generate (with optional question round), revise and request exercise share one schema; equipment conversion (A6) has its own, `ProfileReply`. Server builds the prompt, calls the model, lints, retries (P6) and enforces allowlist and limits (P9, E10).
+- Four LLM operations. Generate (with optional question round) and revise share one schema; exercise requests have their own, `RequestReply`, built from its exercise and prescription shapes; so has equipment conversion (A6), `ProfileReply`. Server builds the prompt, calls the model, lints, retries (P6) and enforces allowlist and limits (P9, E10).
 - LLM operations run as jobs, detached from the request: POST returns a job id, client polls (P3). Dokku nginx cuts requests at 60 s (`proxy-read-timeout`; GradeBee task 200). Pending proposals live in a `jobs` table outside `docs`, so a rejected one leaves nothing (P8).
 - LLM prod: Messages API, `claude-opus-5-6`, structured output; org needs 30-day data retention.
-- LLM dev: `claude -p` on the Claude Code login, called by `server/generate.ts` and `server/profile.ts`: no setting sources, built-in tools, MCP servers or auto memory; `ANTHROPIC_API_KEY` unset. Disk cache `.cache/llm/`, keyed by hash(prompt, `claude` arguments): schema, model, effort and system prompt among them. The first browser caller adds dev middleware: same handler as prod, transport differs. Confirm prompt changes on the prod path.
+- LLM dev: `claude -p` on the Claude Code login, called by `server/generate.ts`, `server/profile.ts` and `server/request.ts`: no setting sources, built-in tools, MCP servers or auto memory; `ANTHROPIC_API_KEY` unset. Disk cache `.cache/llm/`, keyed by hash(prompt, `claude` arguments): schema, model, effort and system prompt among them. The first browser caller adds dev middleware: same handler as prod, transport differs. Confirm prompt changes on the prod path.
 
 Reasons and rejected options: `docs/adr/` 0001 (Node, shared `core/`), 0002 (Dokku, SQLite), 0003 (LLM jobs).
 

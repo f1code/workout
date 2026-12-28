@@ -4,6 +4,7 @@ import { asNew, proposalOf } from "./fixtures/proposal.ts";
 import windsurfCamp from "./fixtures/windsurf-camp.json" with { type: "json" };
 import { buildPrompt, generate, GenerateInput, type Proposal, proposalJsonSchema, toCycleFile, WHY_RULE } from "./generate.ts";
 import { profileJsonSchema } from "./profile.ts";
+import { requestJsonSchema } from "./request.ts";
 import { CycleFile } from "./schema.ts";
 
 const fixture = CycleFile.parse(windsurfCamp);
@@ -22,6 +23,7 @@ function broken(change: (proposal: Proposal) => void) {
 test.each([
   ["proposal", proposalJsonSchema],
   ["profile", profileJsonSchema],
+  ["request", requestJsonSchema],
 ])("the %s JSON Schema uses only keywords the Messages API supports", (_name, jsonSchema) => {
   const allowed = new Set(["type", "properties", "required", "additionalProperties", "items", "enum", "const", "anyOf", "pattern", "minItems"]);
   const visit = (schema: any) => {

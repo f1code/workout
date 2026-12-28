@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Cycle, Exercise, Prescription, Profile, Session } from "../core/schema.ts";
+import { isUnfinished, liveCycle } from "./session.ts";
 
 const CycleBody = z
   .strictObject(Cycle.shape)
@@ -87,10 +88,31 @@ export async function importDocs(db: IDBDatabase, docs: Change[] | Doc[]): Promi
   const existing: StoredDoc[] = await result(tx.objectStore("docs").getAll());
   if (existing.some((doc) => !doc.deleted)) throw new Error("this app already holds data");
   const now = Date.now();
+  return writeAll(tx, docs.map((doc) => ({ updatedAt: now, deleted: false, ...doc }) as Doc));
+}
+
+/**
+ * Saves the docs later than their stored copy, all or none. The running session stays.
+ * Resolves to all docs and the count saved, or to undefined, with nothing saved, when the backup's active cycle is not the app's.
+ */
+export async function mergeDocs(db: IDBDatabase, docs: Doc[]): Promise<{ docs: StoredDoc[]; saved: number } | undefined> {
+  const tx = db.transaction("docs", "readwrite");
+  const existing: StoredDoc[] = await result(tx.objectStore("docs").getAll());
+  if (liveCycle(docs as StoredDoc[])?.id !== liveCycle(existing)?.id) return;
+  const locals = new Map(existing.map((doc) => [doc.id, doc]));
+  const later = docs.filter((doc) => {
+    const local = locals.get(doc.id);
+    return !local || (doc.updatedAt > local.updatedAt && !isUnfinished(local));
+  });
+  const merged = new Map([...existing, ...(await writeAll(tx, later))].map((doc) => [doc.id, doc]));
+  return { docs: [...merged.values()], saved: later.length };
+}
+
+async function writeAll(tx: IDBTransaction, docs: Doc[]): Promise<StoredDoc[]> {
   const saved = committed(tx);
   let stored: StoredDoc[];
   try {
-    stored = docs.map((doc) => write(tx, { updatedAt: now, deleted: false, ...doc } as Doc));
+    stored = docs.map((doc) => write(tx, doc));
   } catch (error) {
     // A throwing put leaves the transaction open, and it would commit the docs before it.
     tx.abort();
@@ -111,7 +133,7 @@ export async function erase(db: IDBDatabase): Promise<void> {
 }
 
 /** Later than the replaced doc even when another device's clock ran ahead: the later time wins. */
-const stamp = (replaced: StoredDoc | undefined) => Math.max(Date.now(), (replaced?.updatedAt ?? 0) + 1);
+export const stamp = (replaced: StoredDoc | undefined) => Math.max(Date.now(), (replaced?.updatedAt ?? 0) + 1);
 
 function write(tx: IDBTransaction, doc: Doc): StoredDoc {
   const stored = { ...doc, unsent: true };

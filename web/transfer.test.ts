@@ -55,7 +55,7 @@ describe("cycle file", () => {
   });
 
   test("rejects text that is not JSON, and JSON that is no file", () => {
-    expect(parseText("{")).toEqual({ problems: [{ path: "", message: expect.stringContaining("not valid JSON") }] });
+    expect(parseText("{", parse)).toEqual({ problems: [{ path: "", message: expect.stringContaining("not valid JSON") }] });
     expect(problemsOf(null)).toHaveLength(1);
   });
 });

@@ -9,7 +9,7 @@ import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "jso
 import { CycleFile, type Session } from "../core/schema.ts";
 import { enrollmentLink, openDb as openServerDb } from "../server/auth.ts";
 import { createApp } from "../server/main.ts";
-import { type Change, openDb, put, readAll, remove, type StoredDoc } from "./store.ts";
+import { type Change, type Doc, mergeDocs, openDb, put, readAll, remove, type StoredDoc } from "./store.ts";
 import { awaitsFirstPull, passes, sync, toPush } from "./sync.ts";
 
 const ORIGIN = "https://workout.test";
@@ -118,6 +118,22 @@ test("edits of the same time end equal on both devices", async () => {
   await laptop.sync();
   await phone.sync();
   expect(await laptop.docs()).toMatchObject([{ body: { age: 40 }, unsent: false }]);
+  expect(await laptop.docs()).toEqual(await phone.docs());
+});
+
+test("docs merged from a backup cross", async () => {
+  const [phone, laptop] = await pair();
+  const { prescriptions, ...body } = CycleFile.parse(windsurfCamp).cycle;
+  const cycle: Change = { id: `cycle:${randomUUID()}`, kind: "cycle", body };
+  await put(phone.db, cycle, 1000);
+  await put(phone.db, aged(40), 1000);
+  await phone.sync();
+  const backup = [{ ...cycle, updatedAt: 1000 }, { ...aged(41), updatedAt: 2000 }].map((doc) => ({ ...doc, deleted: false }) as Doc);
+  expect(await mergeDocs(phone.db, backup)).toMatchObject({ saved: 1 });
+  expect(await phone.unsent()).toEqual(["profile"]);
+  await phone.sync();
+  await laptop.sync();
+  expect(await laptop.docs()).toMatchObject([{ id: cycle.id }, { body: { age: 41 } }]);
   expect(await laptop.docs()).toEqual(await phone.docs());
 });
 

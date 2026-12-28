@@ -26,12 +26,15 @@ export function liveCycle(docs: StoredDoc[]): CycleDoc | undefined {
     .sort((a, b) => b.updatedAt - a.updatedAt)[0];
 }
 
+export const prescriptionId = (cycleId: string, exerciseId: string) =>
+  `${cycleId.replace("cycle:", "prescription:")}:${exerciseId}`;
+
 const prescriptionDocs = (docs: StoredDoc[], cycleId: string) =>
   live(docs)
     .filter((doc) => doc.kind === "prescription")
-    .filter(({ id }) => id.startsWith(`${cycleId.replace("cycle:", "prescription:")}:`));
+    .filter(({ id }) => id.startsWith(prescriptionId(cycleId, "")));
 
-const prescriptionsOf = (docs: StoredDoc[], cycleId: string): Prescription[] =>
+export const prescriptionsOf = (docs: StoredDoc[], cycleId: string): Prescription[] =>
   prescriptionDocs(docs, cycleId).map(({ body }) => body);
 
 export const prescriptionDoc = (docs: StoredDoc[], cycleId: string, exerciseId: string) =>

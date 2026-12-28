@@ -1,18 +1,19 @@
 import { z } from "zod";
 import { lint } from "../core/lint.ts";
-import { CycleFile } from "../core/schema.ts";
+import { CycleFile, type Exercise, type Prescription } from "../core/schema.ts";
+import { prescriptionId } from "./session.ts";
 import { type Change, Doc, type StoredDoc } from "./store.ts";
 
 const FORMAT = "workout-backup";
 
-const Backup = z
+export const Backup = z
   .strictObject({
     format: z.literal(FORMAT),
     version: z.literal(1, "this app reads version 1 only"),
     docs: z.array(Doc),
   })
   .superRefine(({ docs }, ctx) => {
-    // Home needs a cycle, and import works only in an empty app: the user would be stuck.
+    // Home needs a cycle: in an empty app the user would be stuck.
     if (!docs.some(({ kind, deleted }) => kind === "cycle" && !deleted)) {
       ctx.addIssue({ code: "custom", path: ["docs"], message: "the backup holds no cycle, or only deleted ones" });
     }
@@ -25,24 +26,34 @@ const Backup = z
 
 /** `path`: JSON path, or the item a lint finding names. Empty when the whole file is at fault. */
 export type Problem = { path: string; message: string };
-export type Parsed = { docs: Change[] | Doc[] } | { problems: Problem[] };
+export type Problems = { problems: Problem[] };
+export type Parsed = { docs: Change[] | Doc[] } | Problems;
 
-export function parseText(text: string): Parsed {
+/** `read`: `parse` or `parseBackup`. */
+export function parseText<P extends Parsed>(text: string, read: (data: unknown) => P): P | Problems {
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch (error) {
     return { problems: [{ path: "", message: `not valid JSON: ${(error as Error).message}` }] };
   }
-  return parse(data);
+  return read(data);
+}
+
+const isBackup = (data: unknown) =>
+  typeof data === "object" && data !== null && "format" in data && data.format === FORMAT;
+
+export function parseBackup(data: unknown): { docs: Doc[] } | Problems {
+  if (!isBackup(data)) {
+    return { problems: [{ path: "", message: "This is not a backup. Pick a file from Export data, or one made from it." }] };
+  }
+  const backup = Backup.safeParse(data);
+  return backup.success ? { docs: backup.data.docs } : { problems: schemaProblems(backup.error) };
 }
 
 /** Takes a cycle file or a backup. */
 export function parse(data: unknown): Parsed {
-  if (typeof data === "object" && data !== null && "format" in data && data.format === FORMAT) {
-    const backup = Backup.safeParse(data);
-    return backup.success ? { docs: backup.data.docs } : { problems: schemaProblems(backup.error) };
-  }
+  if (isBackup(data)) return parseBackup(data);
   const file = CycleFile.safeParse(data);
   if (!file.success) return { problems: schemaProblems(file.error) };
   const findings = lint(file.data);
@@ -58,15 +69,17 @@ export function toBackup(stored: StoredDoc[]): string {
   return JSON.stringify({ format: FORMAT, version: 1, docs }, null, 2);
 }
 
+export const itemChanges = (cycleId: string, exercises: Exercise[], prescriptions: Prescription[]): Change[] => [
+  ...exercises.map((body): Change => ({ id: `exercise:${body.id}`, kind: "exercise", body })),
+  ...prescriptions.map((body): Change => ({ id: prescriptionId(cycleId, body.exerciseId), kind: "prescription", body })),
+];
+
 function toDocs({ profile, library, cycle: { prescriptions, ...cycle } }: CycleFile): Change[] {
-  const uuid = crypto.randomUUID();
+  const cycleId = `cycle:${crypto.randomUUID()}`;
   return [
     { id: "profile", kind: "profile", body: profile },
-    ...library.map((body): Change => ({ id: `exercise:${body.id}`, kind: "exercise", body })),
-    { id: `cycle:${uuid}`, kind: "cycle", body: cycle },
-    ...prescriptions.map(
-      (body): Change => ({ id: `prescription:${uuid}:${body.exerciseId}`, kind: "prescription", body }),
-    ),
+    { id: cycleId, kind: "cycle", body: cycle },
+    ...itemChanges(cycleId, library, prescriptions),
   ];
 }
 

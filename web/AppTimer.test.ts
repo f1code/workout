@@ -1294,3 +1294,43 @@ test("after a return a dead audio context gets a second to recover, a stopped cl
   await later(4_000);
   expect(suspend).toHaveBeenCalledOnce();
 });
+
+test("Import backup merges into a running app, keeps the session, and names what it refuses", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(NOW);
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  const db = await openDb();
+  const docs = campDocs().map((doc) => ({ ...doc, updatedAt: NOW, deleted: false }) as Doc);
+  const cycle = docs.find(({ kind }) => kind === "cycle")!;
+  for (const doc of docs) await put(db, doc, NOW);
+  await put(db, { id: `session:${crypto.randomUUID()}`, kind: "session", body: runningSession(cycle.id) }, NOW);
+  await mount(db, await readAll(db));
+
+  const pickFile = async (name: string, content: unknown) => {
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", { configurable: true, value: [new File([JSON.stringify(content)], name)] });
+    await act(async () => void input.dispatchEvent(new Event("change", { bubbles: true })));
+  };
+  const alert = () => document.querySelector('[role="alert"]')?.textContent;
+  const backup = (docs: Doc[]) => ({ format: "workout-backup", version: 1, docs });
+  expect(button("Import backup")).toBeDefined();
+
+  await pickFile("cycle.json", windsurfCamp);
+  await vi.waitFor(() => expect(alert()).toContain("This is not a backup"));
+
+  await pickFile("other.json", backup([{ ...cycle, id: `cycle:${crypto.randomUUID()}` } as Doc]));
+  await vi.waitFor(() => expect(alert()).toMatch(/^other.json has 1 problem.*active cycle is not the one/));
+
+  const goal = { ...cycle, updatedAt: NOW + 1, body: { ...cycle.body, goal: "Merged goal" } } as Doc;
+  localStorage.setItem("user", "ann");
+  const requests = serve(() => ({ docs: [], cursor: 0 }));
+  await pickFile("good.json", backup([goal]));
+  await vi.waitFor(() => expect(document.querySelector("h1")!.textContent).toBe("Merged goal"));
+  expect(alert()).toBeUndefined();
+  expect(button("Resume workout")).toBeDefined();
+  const status = () => document.querySelector('[role="status"]')!.textContent;
+  expect(status()).toBe("Imported good.json");
+  await act(() => vi.waitFor(() => expect(requests.flat()).toContain("cycle")));
+
+  await pickFile("good.json", backup([goal]));
+  await vi.waitFor(() => expect(status()).toBe("Nothing new in good.json"));
+});

@@ -29,7 +29,7 @@ import {
   skip,
   unfinishedSession,
 } from "./session.ts";
-import { type Change, type CycleBody, importDocs, put, readAll, remove, type StoredDoc } from "./store.ts";
+import { type Change, type CycleBody, importDocs, mergeDocs, put, readAll, remove, type StoredDoc } from "./store.ts";
 import { awaitsFirstPull, passes, sync, type SyncProblem, toPush } from "./sync.ts";
 import {
   applyEdit,
@@ -49,7 +49,7 @@ import {
   type Timer,
   unlockSound,
 } from "./timer.ts";
-import { type Parsed, parse, parseText, type Problem, toBackup } from "./transfer.ts";
+import { type Parsed, parse, parseBackup, parseText, type Problem, type Problems, toBackup } from "./transfer.ts";
 
 // Built once: Home renders every 250 ms while a timer runs.
 const endFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -191,11 +191,12 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
 
   const store = (saved: StoredDoc) => setDocs((docs) => [...docs.filter(({ id }) => id !== saved.id), saved]);
 
+  // At once: sign out checks after the sync whether its screen is still open.
+  const refresh = (stored: StoredDoc[]) => flushSync(() => setDocs((docs) => refreshed(docs, stored)));
+
   /** Never rejects. */
   async function syncNow() {
     try {
-      // At once: sign out checks after the sync whether its screen is still open.
-      const refresh = (stored: StoredDoc[]) => flushSync(() => setDocs((docs) => refreshed(docs, stored)));
       const problem = await sync(db, refresh);
       flushSync(() => {
         setSyncProblem(problem);
@@ -383,6 +384,10 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
       />
     );
   }
+  const onMerged = (docs: StoredDoc[]) => {
+    refresh(docs);
+    void syncNow();
+  };
   const resumable = run && isResumable(run.doc, !!timer, now);
   return (
     <Home
@@ -390,6 +395,7 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
       cycle={cycle.body}
       position={positionIn(docs, cycle.id)}
       stats={homeStats(docs, cycle, now)}
+      onMerged={onMerged}
       signOutButton={signOutButton}
     >
       <SyncNotice problem={syncProblem} error={syncError} />
@@ -490,11 +496,12 @@ type HomeProps = {
   cycle: CycleBody;
   position: number;
   stats: HomeStats;
+  onMerged: (docs: StoredDoc[]) => void;
   signOutButton: ReactNode;
   children: ReactNode;
 };
 
-function Home({ db, cycle, position, stats, signOutButton, children }: HomeProps) {
+function Home({ db, cycle, position, stats, onMerged, signOutButton, children }: HomeProps) {
   return (
     <main>
       <h1 tabIndex={-1}>{cycle.goal}</h1>
@@ -503,6 +510,7 @@ function Home({ db, cycle, position, stats, signOutButton, children }: HomeProps
       <div className="actions">
         {children}
         <ExportButton db={db} />
+        <ImportButton db={db} onMerged={onMerged} />
         {signOutButton}
       </div>
     </main>
@@ -573,6 +581,79 @@ function formatMinutes(minutes: number): string {
 }
 
 type Failure = { title: string; problems: Problem[]; reload?: boolean };
+
+function useImport() {
+  const [failure, setFailure] = useState<Failure>();
+
+  /** `run` resolves to the problems that kept it from importing. */
+  async function load(source: string, run: () => Promise<Problems | undefined>) {
+    setFailure(undefined);
+    try {
+      const problems = (await run())?.problems;
+      if (problems) setFailure({ title: `${source} has ${problems.length} ${problems.length === 1 ? "problem" : "problems"}`, problems });
+    } catch (error) {
+      const message = `Reload the app. (${(error as Error).message})`;
+      setFailure({ title: `Could not import ${source}`, problems: [{ path: "", message }], reload: true });
+    }
+  }
+  return { failure, load };
+}
+
+type FileButtonProps = { className: string; onPick: (file: File) => void; children: ReactNode };
+
+function FileButton({ className, onPick, children }: FileButtonProps) {
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  function pickFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    // Without this, picking the corrected file again fires no change event.
+    event.target.value = "";
+    if (file) onPick(file);
+  }
+  return (
+    <>
+      <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={pickFile} />
+      <button className={`btn ${className}`} onClick={() => fileInput.current!.click()}>
+        {children}
+      </button>
+    </>
+  );
+}
+
+function ImportButton({ db, onMerged }: { db: IDBDatabase; onMerged: (docs: StoredDoc[]) => void }) {
+  const { failure, load } = useImport();
+  const [done, setDone] = useState("");
+
+  const merge = (file: File) => {
+    // A second import must be announced again.
+    setDone("");
+    return load(file.name, async () => {
+      const parsed = parseText(await file.text(), parseBackup);
+      if ("problems" in parsed) return parsed;
+      const merged = await mergeDocs(db, parsed.docs);
+      if (!merged) {
+        const message = "Its active cycle is not the one in this app. Export data from this app and start from that file.";
+        return { problems: [{ path: "", message }] };
+      }
+      onMerged(merged.docs);
+      setDone(merged.saved ? `Imported ${file.name}` : `Nothing new in ${file.name}`);
+    });
+  };
+  return (
+    <>
+      {failure && <Errors {...failure} />}
+      {/* One grid item: the empty status takes no gap. */}
+      <div className="with-status">
+        <FileButton className="btn-quiet" onPick={merge}>
+          Import backup
+        </FileButton>
+        {/* Always there: screen readers announce only a change inside it. */}
+        <p role="status">{done}</p>
+      </div>
+    </>
+  );
+}
+
 type NoCycleProps = {
   db: IDBDatabase;
   onImported: (docs: StoredDoc[]) => void;
@@ -581,32 +662,15 @@ type NoCycleProps = {
 };
 
 function NoCycle({ db, onImported, signOutButton, children }: NoCycleProps) {
-  const [failure, setFailure] = useState<Failure>();
-  const fileInput = useRef<HTMLInputElement>(null);
+  const { failure, load } = useImport();
 
-  async function load(source: string, read: () => Parsed | Promise<Parsed>) {
-    setFailure(undefined);
-    try {
+  const importFrom = (source: string, read: () => Parsed | Promise<Parsed>) =>
+    load(source, async () => {
       const parsed = await read();
-      if ("problems" in parsed) {
-        const { problems } = parsed;
-        setFailure({ title: `${source} has ${problems.length} ${problems.length === 1 ? "problem" : "problems"}`, problems });
-        return;
-      }
+      if ("problems" in parsed) return parsed;
       onImported(await importDocs(db, parsed.docs));
       void navigator.storage?.persist();
-    } catch (error) {
-      const message = `Reload the app. (${(error as Error).message})`;
-      setFailure({ title: `Could not import ${source}`, problems: [{ path: "", message }], reload: true });
-    }
-  }
-
-  function pickFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    // Without this, picking the corrected file again fires no change event.
-    event.target.value = "";
-    if (file) void load(file.name, async () => parseText(await file.text()));
-  }
+    });
 
   return (
     <main>
@@ -615,11 +679,13 @@ function NoCycle({ db, onImported, signOutButton, children }: NoCycleProps) {
       {failure && <Errors {...failure} />}
       <div className="actions">
         {children}
-        <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={pickFile} />
-        <button className="btn btn-primary" onClick={() => fileInput.current!.click()}>
+        <FileButton
+          className="btn-primary"
+          onPick={(file) => importFrom(file.name, async () => parseText(await file.text(), parse))}
+        >
           Import a file
-        </button>
-        <button className="btn" onClick={() => load("the example cycle", () => parse(windsurfCamp))}>
+        </FileButton>
+        <button className="btn" onClick={() => importFrom("the example cycle", () => parse(windsurfCamp))}>
           Load the example cycle
         </button>
         {signOutButton}

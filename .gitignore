@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .cache/
+/backup-with-additions.json
 /cycle.json
 /profile.json
 .terraform/
