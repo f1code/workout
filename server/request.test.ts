@@ -7,7 +7,7 @@ import { asNew } from "../core/fixtures/proposal.ts";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import { pick } from "../core/picker.ts";
 import { CycleFile } from "../core/schema.ts";
-import { liveCycle, pickInput } from "../web/session.ts";
+import { liveCycle, pickInput, prescriptionId } from "../web/session.ts";
 import type { Doc, StoredDoc } from "../web/store.ts";
 import { Backup, parse, toBackup } from "../web/transfer.ts";
 import { main } from "./request.ts";
@@ -33,7 +33,7 @@ const parsed = parse(windsurfCamp);
 if ("problems" in parsed) throw new Error(JSON.stringify(parsed.problems));
 const camp = parsed.docs.map((doc) => ({ ...doc, updatedAt: 5, deleted: false, unsent: false }) as StoredDoc);
 const cycleId = liveCycle(camp)!.id;
-const idOf = (exerciseId: string) => `${cycleId.replace("cycle:", "prescription:")}:${exerciseId}`;
+const idOf = (exerciseId: string) => prescriptionId(cycleId, exerciseId);
 
 const finished = (trainedMinutes: number) =>
   ({
