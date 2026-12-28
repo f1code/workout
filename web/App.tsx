@@ -1,4 +1,4 @@
-import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import { phaseAt } from "../core/picker.ts";
@@ -9,6 +9,7 @@ import { CycleReview } from "./CycleReview.tsx";
 import { History, type Place, placeOf, timeFormat } from "./History.tsx";
 import { ReloadButton } from "./ReloadButton.tsx";
 import { SessionScreen } from "./Session.tsx";
+import { Errors, FileButton, Settings, useImport } from "./Settings.tsx";
 import { SaveError, Setup } from "./Setup.tsx";
 import {
   finish,
@@ -29,7 +30,7 @@ import {
   skip,
   unfinishedSession,
 } from "./session.ts";
-import { type Change, type CycleBody, importDocs, mergeDocs, put, readAll, remove, type StoredDoc } from "./store.ts";
+import { type Change, type CycleBody, importDocs, put, readAll, remove, type StoredDoc } from "./store.ts";
 import { awaitsFirstPull, passes, sync, type SyncProblem, toPush } from "./sync.ts";
 import {
   applyEdit,
@@ -49,7 +50,7 @@ import {
   type Timer,
   unlockSound,
 } from "./timer.ts";
-import { type Parsed, parse, parseBackup, parseText, type Problem, type Problems, toBackup } from "./transfer.ts";
+import { type Parsed, parse, parseText } from "./transfer.ts";
 
 // Built once: Home renders every 250 ms while a timer runs.
 const endFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -67,7 +68,7 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
   const [finishing, setFinishing] = useState(false);
   const cycle = liveCycle(docs);
   /**
-   * Set while History or Cycle review shows, on top of `screen`.
+   * Set while Settings, History or Cycle review shows, on top of `screen`.
    * Also this history entry's state, so a reload keeps it. Render tests have no `history`.
    */
   const [place, setPlace] = useState(() => (cycle ? placeOf(globalThis.history?.state) : undefined));
@@ -358,7 +359,26 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
       />
     );
   }
-  if (place) return <History docs={docs} place={place} onPlace={changePlace} />;
+  if (place?.screen === "history") return <History docs={docs} place={place} onPlace={changePlace} />;
+  if (place) {
+    const onMerged = (docs: StoredDoc[]) => {
+      refresh(docs);
+      void syncNow();
+    };
+    const review = () => {
+      setMarkFailure(undefined);
+      changePlace({ screen: "review" }, false);
+    };
+    return (
+      <Settings
+        db={db}
+        onHistory={() => changePlace({ screen: "history" }, false)}
+        onReview={review}
+        onMerged={onMerged}
+        signOutButton={signOutButton}
+      />
+    );
+  }
   if (screen === "setup") {
     const errors = { saveError, markError };
     return <Setup key={shown} docs={docs} cycle={cycle} {...errors} onMark={markExercise} onStart={start} />;
@@ -384,20 +404,9 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
       />
     );
   }
-  const onMerged = (docs: StoredDoc[]) => {
-    refresh(docs);
-    void syncNow();
-  };
   const resumable = run && isResumable(run.doc, !!timer, now);
   return (
-    <Home
-      db={db}
-      cycle={cycle.body}
-      position={positionIn(docs, cycle.id)}
-      stats={homeStats(docs, cycle, now)}
-      onMerged={onMerged}
-      signOutButton={signOutButton}
-    >
+    <Home cycle={cycle.body} position={positionIn(docs, cycle.id)} stats={homeStats(docs, cycle, now)}>
       <SyncNotice problem={syncProblem} error={syncError} />
       {error && <SaveError error={error} />}
       {resumable && <ResumeBanner session={run.doc.body} />}
@@ -409,17 +418,8 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
           Discard session
         </button>
       )}
-      <button className="btn" onClick={() => changePlace({ screen: "history" }, false)}>
-        View history
-      </button>
-      <button
-        className="btn"
-        onClick={() => {
-          setMarkFailure(undefined);
-          changePlace({ screen: "review" }, false);
-        }}
-      >
-        Review cycle
+      <button className="btn btn-quiet" onClick={() => changePlace({ screen: "settings" }, false)}>
+        Settings
       </button>
     </Home>
   );
@@ -437,7 +437,7 @@ function refreshed(docs: StoredDoc[], stored: StoredDoc[]): StoredDoc[] {
 const SYNC_PROBLEMS: Record<SyncProblem, string> = {
   "signed-out": "Your sign-in session has ended, so changes stay on this device. Reload to sign in.",
   outdated: "This version of the app cannot read some of your data. Close every Workout window, then open the app again.",
-  refused: "The server refused changes from this device, so they stay here only. Export data to keep a copy.",
+  refused: "The server refused changes from this device, so they stay here only. Export data in Settings to keep a copy.",
 };
 
 type SyncState = { problem: SyncProblem | undefined; error: Error | undefined };
@@ -491,28 +491,15 @@ function ResumeBanner({ session }: { session: Session }) {
 
 type HomeStats = ReturnType<typeof homeStats>;
 
-type HomeProps = {
-  db: IDBDatabase;
-  cycle: CycleBody;
-  position: number;
-  stats: HomeStats;
-  onMerged: (docs: StoredDoc[]) => void;
-  signOutButton: ReactNode;
-  children: ReactNode;
-};
+type HomeProps = { cycle: CycleBody; position: number; stats: HomeStats; children: ReactNode };
 
-function Home({ db, cycle, position, stats, onMerged, signOutButton, children }: HomeProps) {
+function Home({ cycle, position, stats, children }: HomeProps) {
   return (
     <main>
       <h1 tabIndex={-1}>{cycle.goal}</h1>
       <Position cycle={cycle} position={position} />
       <Stats stats={stats} minutesPerWeek={cycle.minutesPerWeek} />
-      <div className="actions">
-        {children}
-        <ExportButton db={db} />
-        <ImportButton db={db} onMerged={onMerged} />
-        {signOutButton}
-      </div>
+      <div className="actions">{children}</div>
     </main>
   );
 }
@@ -580,80 +567,6 @@ function formatMinutes(minutes: number): string {
   return `${Math.floor(minutes / 60)} h${rest ? ` ${String(rest).padStart(2, "0")}` : ""}`;
 }
 
-type Failure = { title: string; problems: Problem[]; reload?: boolean };
-
-function useImport() {
-  const [failure, setFailure] = useState<Failure>();
-
-  /** `run` resolves to the problems that kept it from importing. */
-  async function load(source: string, run: () => Promise<Problems | undefined>) {
-    setFailure(undefined);
-    try {
-      const problems = (await run())?.problems;
-      if (problems) setFailure({ title: `${source} has ${problems.length} ${problems.length === 1 ? "problem" : "problems"}`, problems });
-    } catch (error) {
-      const message = `Reload the app. (${(error as Error).message})`;
-      setFailure({ title: `Could not import ${source}`, problems: [{ path: "", message }], reload: true });
-    }
-  }
-  return { failure, load };
-}
-
-type FileButtonProps = { className: string; onPick: (file: File) => void; children: ReactNode };
-
-function FileButton({ className, onPick, children }: FileButtonProps) {
-  const fileInput = useRef<HTMLInputElement>(null);
-
-  function pickFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    // Without this, picking the corrected file again fires no change event.
-    event.target.value = "";
-    if (file) onPick(file);
-  }
-  return (
-    <>
-      <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={pickFile} />
-      <button className={`btn ${className}`} onClick={() => fileInput.current!.click()}>
-        {children}
-      </button>
-    </>
-  );
-}
-
-function ImportButton({ db, onMerged }: { db: IDBDatabase; onMerged: (docs: StoredDoc[]) => void }) {
-  const { failure, load } = useImport();
-  const [done, setDone] = useState("");
-
-  const merge = (file: File) => {
-    // A second import must be announced again.
-    setDone("");
-    return load(file.name, async () => {
-      const parsed = parseText(await file.text(), parseBackup);
-      if ("problems" in parsed) return parsed;
-      const merged = await mergeDocs(db, parsed.docs);
-      if (!merged) {
-        const message = "Its active cycle is not the one in this app. Export data from this app and start from that file.";
-        return { problems: [{ path: "", message }] };
-      }
-      onMerged(merged.docs);
-      setDone(merged.saved ? `Imported ${file.name}` : `Nothing new in ${file.name}`);
-    });
-  };
-  return (
-    <>
-      {failure && <Errors {...failure} />}
-      {/* One grid item: the empty status takes no gap. */}
-      <div className="with-status">
-        <FileButton className="btn-quiet" onPick={merge}>
-          Import backup
-        </FileButton>
-        {/* Always there: screen readers announce only a change inside it. */}
-        <p role="status">{done}</p>
-      </div>
-    </>
-  );
-}
-
 type NoCycleProps = {
   db: IDBDatabase;
   onImported: (docs: StoredDoc[]) => void;
@@ -691,59 +604,6 @@ function NoCycle({ db, onImported, signOutButton, children }: NoCycleProps) {
         {signOutButton}
       </div>
     </main>
-  );
-}
-
-function Errors({ title, problems, reload }: Failure) {
-  return (
-    <div className="errors" role="alert">
-      <h2>{title}</h2>
-      <p className="small">Nothing was imported.</p>
-      <ul>
-        {problems.map(({ path, message }, i) => (
-          <li key={i}>
-            {path && <code>{path}</code>}
-            {message}
-          </li>
-        ))}
-      </ul>
-      {reload && <ReloadButton />}
-    </div>
-  );
-}
-
-function ExportButton({ db }: { db: IDBDatabase }) {
-  const [error, setError] = useState<string>();
-
-  async function download() {
-    setError(undefined);
-    let backup: string;
-    try {
-      backup = toBackup(await readAll(db));
-    } catch (error) {
-      setError((error as Error).message);
-      return;
-    }
-    const url = URL.createObjectURL(new Blob([backup], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `workout-${new Date().toISOString().slice(0, 10)}.json`;
-    link.click();
-    // Safari still reads the URL after click() returns.
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  }
-  return (
-    <>
-      <button className="btn btn-quiet" onClick={download}>
-        Export data
-      </button>
-      {error && (
-        <>
-          <p role="alert">Could not export. Reload and try again. ({error})</p>
-          <ReloadButton />
-        </>
-      )}
-    </>
   );
 }
 

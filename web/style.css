@@ -197,8 +197,8 @@ del.how-to-name { text-decoration-line: underline line-through; }
   background: var(--bg); border-top: 1px solid var(--line);
 }
 .session-bar { position: sticky; bottom: 0; margin: auto calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); }
-/* The bar takes the free space, so Finish keeps its place when the bar grows. */
-.actions:has(+ .session-bar) { margin-top: 0; }
+/* The bar takes the free space, so what is above keeps its place when the bar grows. */
+.actions:has(+ .session-bar), .actions:has(+ .actions-sticky) { margin-top: 0; }
 .session-error { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--bg); border-top: 1px solid var(--line); }
 .timer-bar {
   display: grid; gap: var(--space-2);

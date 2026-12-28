@@ -143,6 +143,7 @@ test("a failed finish does not hold the timer write back", async () => {
   await storedRest(NOW + 75_000);
 });
 
+const openSettings = () => tap(button("Settings"));
 const goHome = () => act(async () => void dispatchEvent(new PopStateEvent("popstate")));
 
 // A count: the tests share one database, so earlier sessions remain in it.
@@ -192,6 +193,7 @@ test("home stats follow a finish and the way back, without a reload", async () =
   await shows("At your pace the cycle ends about ");
   expect(document.body.textContent).not.toContain("0 of 135 min,");
 
+  await openSettings();
   await tap(button("View history"));
   vi.mocked(Date.now).mockReturnValue(NOW + 3 * 24 * 60 * 60_000);
   await goHome();
@@ -420,10 +422,11 @@ test("sign out stops when its sync brings another screen", async () => {
   expect(await readAll(db)).toHaveLength(1);
 });
 
-test("the sign-out dialog names what the server does not have", async () => {
+test("the sign-out dialog and the refused-sync notice name what the server does not have", async () => {
   serve(() => ({ docs: [], cursor: 0 }));
   const cycle = newerCycle();
   const db = await openStored(cycle);
+  await openSettings();
   const confirm = answerConfirm(false);
   const signOut = async () => {
     confirm.mockClear();
@@ -437,6 +440,9 @@ test("the sign-out dialog names what the server does not have", async () => {
   await put(db, cycle);
   serve(() => ({ docs: [], cursor: 0 }), 413);
   expect(await signOut()).toBe(`${asked} 1 change is not on the server and will be lost.`);
+  await goHome();
+  await shows("Export data in Settings to keep a copy.");
+  await openSettings();
 
   await put(db, { id: `session:${crypto.randomUUID()}`, kind: "session", body: runningSession(cycle.id) });
   serve(() => null);
@@ -815,6 +821,7 @@ test("a failed star still shows after a ban that saves", async () => {
 /** Cycle review with the exercise on show. */
 const review = async (exerciseId: string) => {
   await goHome();
+  await openSettings();
   await tap(button("Review cycle"));
   await tap(document.getElementById(`review-${exerciseId}`)!);
 };
@@ -865,6 +872,7 @@ test("a failed anchor save shows above Back, changes nothing, and is gone on the
   await vi.waitFor(() => expect(star().getAttribute("aria-pressed")).toBe("true"));
   expect(document.body.textContent, "another mark keeps it").toContain("disk full");
   await goHome();
+  await openSettings();
   await tap(button("Review cycle"));
   expect(document.body.textContent).not.toContain("disk full");
 });
@@ -904,6 +912,7 @@ test("a failed skip in Cycle review shows once the reason sheet closes, and stay
   await tap(button("Close"));
   await diskFull();
   await goHome();
+  await openSettings();
   await tap(button("Review cycle"));
   expect(document.body.textContent, "the device still misses the skip").toContain("disk full");
 });
@@ -1304,6 +1313,7 @@ test("Import backup merges into a running app, keeps the session, and names what
   for (const doc of docs) await put(db, doc, NOW);
   await put(db, { id: `session:${crypto.randomUUID()}`, kind: "session", body: runningSession(cycle.id) }, NOW);
   await mount(db, await readAll(db));
+  await openSettings();
 
   const pickFile = async (name: string, content: unknown) => {
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -1324,13 +1334,44 @@ test("Import backup merges into a running app, keeps the session, and names what
   localStorage.setItem("user", "ann");
   const requests = serve(() => ({ docs: [], cursor: 0 }));
   await pickFile("good.json", backup([goal]));
-  await vi.waitFor(() => expect(document.querySelector("h1")!.textContent).toBe("Merged goal"));
-  expect(alert()).toBeUndefined();
-  expect(button("Resume workout")).toBeDefined();
   const status = () => document.querySelector('[role="status"]')!.textContent;
-  expect(status()).toBe("Imported good.json");
+  await vi.waitFor(() => expect(status()).toBe("Imported good.json"));
+  expect(alert()).toBeUndefined();
   await act(() => vi.waitFor(() => expect(requests.flat()).toContain("cycle")));
 
   await pickFile("good.json", backup([goal]));
   await vi.waitFor(() => expect(status()).toBe("Nothing new in good.json"));
+
+  await goHome();
+  expect(document.querySelector("h1")!.textContent).toBe("Merged goal");
+  expect(button("Resume workout")).toBeDefined();
+});
+
+test("Settings lists its actions, takes the focus, and exports the data", async () => {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  const db = await openDb();
+  for (const doc of campDocs()) await put(db, doc);
+  await mount(db, await readAll(db));
+  await openSettings();
+  expect(document.activeElement).toBe(document.querySelector("h1"));
+  expect([...document.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+    "View history",
+    "Review cycle",
+    "Export data",
+    "Import backup",
+    "Sign out",
+    "Back",
+  ]);
+
+  failNextSave(db);
+  await tap(button("Export data"));
+  await shows("Could not export. Reload and try again. (disk full)");
+
+  const blobs: Blob[] = [];
+  vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => (blobs.push(blob as Blob), "blob:x"));
+  const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  await tap(button("Export data"));
+  await vi.waitFor(() => expect(download).toHaveBeenCalledOnce());
+  expect(JSON.parse(await blobs[0]!.text()).docs).toHaveLength(campDocs().length);
+  expect(document.querySelector("[role=alert]")).toBeNull();
 });

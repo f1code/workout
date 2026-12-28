@@ -73,6 +73,7 @@ const exerciseRows = () => [...document.querySelectorAll(".detail li")].map((li)
 
 async function openHistory(sessions: object[] = [OLD, NEW]) {
   await mount(sessions);
+  await tap(button("Settings"));
   await tap(button("View history"));
 }
 
@@ -156,7 +157,10 @@ test("Back returns one step and focuses what opened the place left", async () =>
   expect(detail()).toBe("Select a session.");
   expect(document.activeElement).toBe(sessionRow("new"));
   await goBack();
-  expect(button("View history")).toBeDefined();
+  expect(title("h1")).toBe("Settings");
+  expect(document.activeElement).toBe(document.querySelector("h1"));
+  await goBack();
+  expect(button("Start workout")).toBeDefined();
 });
 
 test("picking another session while one shows adds no step", async () => {
@@ -206,6 +210,19 @@ test("a reload keeps the place", async () => {
   expect(title("h2")).toBe("Pull-up");
   await goBack();
   expect(exerciseRows()).toHaveLength(3);
+});
+
+test("a reload keeps Settings, also below History", async () => {
+  await openHistory();
+  await unmount();
+  await mount([OLD, NEW]);
+  await goBack();
+  expect(title("h1")).toBe("Settings");
+  await unmount();
+  await mount([OLD, NEW]);
+  expect(title("h1")).toBe("Settings");
+  await goBack();
+  expect(button("Start workout")).toBeDefined();
 });
 
 test.each([

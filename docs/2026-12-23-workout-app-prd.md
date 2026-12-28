@@ -39,7 +39,7 @@ Offline-capable web app. User states a goal and equipment; AI generates a person
 
 ## 5. Screens
 
-Sign-in · Enrollment · Home · Profile · Goal and generation · Cycle review · Session setup · Session run · Finish and feedback · History · Check-in · How-to sheet (overlay).
+Sign-in · Enrollment · Home · Settings · Profile · Goal and generation · Cycle review · Session setup · Session run · Finish and feedback · History · Check-in · How-to sheet (overlay).
 
 ## 6. Requirements
 

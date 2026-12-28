@@ -49,6 +49,13 @@ function renderHome(log: Session["exercises"][number]["log"], over: Partial<Sess
   return html.replaceAll("<!-- -->", "");
 }
 
+const buttons = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(([, text]) => text);
+
+test("home offers the workout and Settings only", () => {
+  expect(buttons(renderHome([null, null]))).toEqual(["Start workout", "Settings"]);
+  expect(buttons(renderHome([set, null]))).toEqual(["Resume workout", "Discard session", "Settings"]);
+});
+
 test("home resumes a session with a logged set", () => {
   const html = renderHome([set, null]);
   expect(html).toContain("Resume workout");

@@ -77,6 +77,7 @@ const storedDoc = (kind: "exercise" | "prescription", id: string, body: object) 
 
 async function openReview(trained?: number) {
   await mount(trained);
+  await tap(button("Settings"));
   await tap(button("Review cycle"));
 }
 
@@ -105,7 +106,7 @@ test("opens on Build once the position is there", async () => {
   expect(select("Show").value).toBe("build");
 });
 
-test("filters combine and outlive a visit to a detail, not to Home", async () => {
+test("filters combine and outlive a visit to a detail, not to Settings", async () => {
   await openReview();
   await choose("Show", "library");
   expect(headings().at(-1)).toBe("Not in this cycle");
@@ -147,7 +148,7 @@ test("the detail shows the prescription, its title the how-to without actions", 
   expect(detail()).toBe("Side plankNot in this cycleNever again");
 });
 
-test("Back goes from detail to list to Home; another pick adds no step", async () => {
+test("Back goes from detail to list to Settings; another pick adds no step", async () => {
   await openReview();
   await tap(row("pull-up"));
   await tap(row("plank"));
@@ -156,7 +157,7 @@ test("Back goes from detail to list to Home; another pick adds no step", async (
   expect(detail()).toBe("Select an exercise.");
   expect(document.activeElement).toBe(row("plank"));
   await goBack();
-  expect(button("Review cycle")).toBeDefined();
+  expect(document.querySelector("h1")!.textContent).toBe("Settings");
 });
 
 test("Back focuses the title when a mark took the row off the list", async () => {

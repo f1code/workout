@@ -18,13 +18,14 @@ import { SheetOpener } from "./Sheet.tsx";
 import type { StoredDoc } from "./store.ts";
 
 /** Stored as `history.state`. The ids can be stale: a sync can delete the doc. */
-export type Place = HistoryPlace | ReviewPlace;
+export type Place = { screen: "settings" } | HistoryPlace | ReviewPlace;
 type HistoryPlace = { screen: "history"; session?: string; exercise?: string };
 export type ReviewPlace = { screen: "review"; exercise?: string };
 
 /** Undefined for the entries of other screens. */
 export function placeOf(state: unknown): Place | undefined {
   const { screen, session, exercise } = (state ?? {}) as Record<string, unknown>;
+  if (screen === "settings") return { screen };
   if (screen === "review") return typeof exercise === "string" ? { screen, exercise } : { screen };
   if (screen !== "history") return;
   if (typeof session !== "string") return { screen };

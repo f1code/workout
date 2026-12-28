@@ -36,10 +36,10 @@ node server/generate.ts <input.json> "<goal>" [--minutes 135] [--out cycle.json]
 
 Add exercises to the active cycle: needs a signed-in Claude Code.
 
-1. Home, "Export data": move the file to the laptop.
+1. Settings, "Export data": move the file to the laptop.
 2. Run the command. State equipment you bought, with its weights in kg. It adds up to 5 exercises and prints each one, and says what it left out and why. It never overwrites a file.
 3. Review the printout. To reject an exercise, delete its `exercise:` and `prescription:` docs, first in the file, or delete the file, reword and run again.
-4. Home, "Import backup": pick the new file. The app adds what is new or later than its own copy; sync takes it to your other devices.
+4. Settings, "Import backup": pick the new file. The app adds what is new or later than its own copy; sync takes it to your other devices.
 
 ```bash
 node server/request.ts <backup.json> "<request>" [--out backup-with-additions.json]

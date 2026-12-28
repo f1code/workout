@@ -130,7 +130,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Link drawn as a button (Watch video): secondary, no underline.
 - Reshuffle: secondary, full width, session setup, between the status line and the exercises. Invalid minutes: disabled, "Reshuffle (check minutes)". When the new session has no new main exercise, the status line says "About 28 min. Reshuffle found no other main exercise."
 - Start set: secondary, full width of the card, below the set rows. Names the first open row ("Start set 2"), and the side when the other is checked ("Start set 2, right side"). `duration` and `weight_duration` only; hidden while a countdown runs.
-- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Import backup, Discard session, Sign out, Add a set, Remove set, Past sets, Swap, Remove, Add back, Never again, and Restore in Cycle review.
+- Quiet: no border, underlined `--ink` text, still 48 px tall. For Settings on Home, Export data, Import backup, Discard session, Sign out, Add a set, Remove set, Past sets, Swap, Remove, Add back, Never again, and Restore in Cycle review.
 - Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
 - Pressed: `scale(0.97)` over `--fast`.
 
@@ -214,11 +214,13 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 
 **Sync problem.** One line above the buttons on Home and on "No cycle yet", plain text with `role="alert"`, no `--danger`. Only when waiting does not help: the server refused changes, the sign-in session ended (adds Reload), this version cannot read some data, or an unexpected error such as a full disk (adds Reload). Offline shows nothing.
 
-**Sign out.** Quiet, last on Home, on "Getting your data" and on "No cycle yet". The app syncs, label "Sign out (please wait)", then the browser's own confirm asks: "Sign out? This deletes all workout data on this device." It adds "2 changes are not on the server and will be lost." and "The session in progress will be lost." when true. A failure shows under the button: without a connection it says nothing was deleted; any other adds Reload.
+**Sign out.** Quiet, last in Settings, on "Getting your data" and on "No cycle yet". The app syncs, label "Sign out (please wait)", then the browser's own confirm asks: "Sign out? This deletes all workout data on this device." It adds "2 changes are not on the server and will be lost." and "The session in progress will be lost." when true. A failure shows under the button: without a connection it says nothing was deleted; any other adds Reload.
 
-**Resume banner.** Home, above "Resume workout", while a session is unfinished and has a logged set or a running timer, or for 12 hours after a swap or a skip. "Session in progress" at 600, below it "5 of 14 sets logged, started 18:05" in `--muted` `--text-s`. The total leaves out the open sets of skipped exercises. No card, no fill. While it shows, Discard session (quiet) sits between "Resume workout" and "View history". Its dialog: "Discard session? 5 logged sets will not count.", or "Discard session? No sets logged."
+**Resume banner.** Home, above "Resume workout", while a session is unfinished and has a logged set or a running timer, or for 12 hours after a swap or a skip. "Session in progress" at 600, below it "5 of 14 sets logged, started 18:05" in `--muted` `--text-s`. The total leaves out the open sets of skipped exercises. No card, no fill. While it shows, Discard session (quiet) sits between "Resume workout" and "Settings". Its dialog: "Discard session? 5 logged sets will not count.", or "Discard session? No sets logged."
 
-**Home buttons.** In order: Start or Resume workout (primary), Discard session (quiet, see Resume banner), View history (secondary), Review cycle (secondary), Export data, Import backup, Sign out (quiet).
+**Home buttons.** In order: Start or Resume workout (primary), Discard session (quiet, see Resume banner), Settings (quiet). Nothing else: a new action goes in Settings.
+
+**Settings.** Title "Settings", which takes the focus. Below it, in order: View history, Review cycle (secondary), Export data, Import backup, Sign out (quiet). Back (secondary) in a sticky bar. Back from History and Cycle review returns here. Only with a cycle.
 
 **Import backup.** Merges a backup of the same cycle into the app, per item the later edit. Below the button, plain text with `role="status"`: "Imported kettlebells.json", or "Nothing new in kettlebells.json". The error list shows above the button. It refuses a cycle file and a backup of another active cycle.
 
@@ -238,7 +240,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Select "Show": Base, Build, Peak, Whole cycle, Whole library. Opens on the current phase. Select "Focus": Goal and health, Goal, Health. Side by side, stacked at 320 px.
 - Checkbox chips Anchors, Favorites, Banned: checked shows only those. All filters combine.
 - Below, `role="status"`: "26 exercises", "1 exercise", or "No exercise matches. Change the filters."
-- They keep their values from list to detail and back, and reset on Home and on reload.
+- They keep their values from list to detail and back, and reset on leaving Cycle review and on reload.
 
 **Cycle review row.** Groups under `h2`: Warmup, Power, Strength, Accessory, Core, Conditioning, Cooldown, Not in this cycle; no empty group. By name. The row is one button: name at 600, below it in `--muted` `--text-s` "Goal, anchor, favorite". Banned: name crossed out, "banned" last.
 
