@@ -812,6 +812,102 @@ test("a failed star still shows after a ban that saves", async () => {
   await shows("disk full");
 });
 
+/** Cycle review with the exercise on show. */
+const review = async (exerciseId: string) => {
+  await goHome();
+  await tap(button("Review cycle"));
+  await tap(document.getElementById(`review-${exerciseId}`)!);
+};
+const reviewText = () => document.querySelector(".detail")!.textContent;
+
+test("a ban in Cycle review skips the open sets of a session to resume; Restore leaves them skipped", async () => {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  const db = await openSession({}, [PLANK]);
+  await review("pull-up");
+  await tap(button("Never again"));
+  expect(sheetTitle()).toBe("Pull-up banned");
+  await tap(button("Hurts"));
+  await storedBan(db, "pull-up", { reason: "hurts", date: today() });
+  const { exercises } = await storedSession(db, ({ exercises }) => !!exercises[0]!.skipped);
+  expect(exercises.map(({ skipped }) => skipped)).toEqual([true, undefined]);
+  await vi.waitFor(() => expect(reviewText()).toContain("Banned: hurts"));
+  await tap(button("Restore"));
+  await storedBan(db, "pull-up", null);
+  await goHome();
+  await tap(button("Resume workout"));
+  expect(labeled("Add back Pull-up")).not.toBeNull();
+});
+
+test("a ban in Cycle review leaves a session past its time limit as it is", async () => {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  const db = await openSession(OPEN, [{ exerciseId: "plank", log: [null], skipped: true }]);
+  await goHome();
+  vi.mocked(Date.now).mockReturnValue(NOW + 13 * 3600_000);
+  await review("pull-up");
+  await tap(button("Never again"));
+  await tap(button("Close"));
+  await storedBan(db, "pull-up", { reason: null, date: localDate(Date.now()) });
+  expect((await readAll(db)).filter(({ kind }) => kind === "session"), "no save").toEqual([]);
+  await goHome();
+  expect(button("Start workout")).toBeDefined();
+});
+
+test("a failed anchor save shows above Back, changes nothing, and is gone on the next visit", async () => {
+  const db = await openSession();
+  await review("plank");
+  failNextSave(db);
+  await tap(button("Make anchor"));
+  await diskFull();
+  expect(button("Make anchor")).toBeDefined();
+  expect(document.querySelector(".actions-sticky [role=alert]")).not.toBeNull();
+  await tap(document.getElementById("review-pull-up")!);
+  await tap(star());
+  await vi.waitFor(() => expect(star().getAttribute("aria-pressed")).toBe("true"));
+  expect(document.body.textContent, "another mark keeps it").toContain("disk full");
+  await goHome();
+  await tap(button("Review cycle"));
+  expect(document.body.textContent).not.toContain("disk full");
+});
+
+test("a ban in Cycle review leaves a row with all sets logged as it is", async () => {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  const db = await openSession({ log: [{ value: 5, weightKg: null }] }, [PLANK]);
+  await review("pull-up");
+  await tap(button("Never again"));
+  await tap(button("Close"));
+  await storedBan(db, "pull-up", { reason: null, date: today() });
+  expect((await readAll(db)).filter(({ kind }) => kind === "session"), "no save").toEqual([]);
+  await goHome();
+  await tap(button("Resume workout"));
+  expect(labeled("Add back Pull-up")).toBeNull();
+});
+
+test("a failed ban in Cycle review shows once the reason sheet closes", async () => {
+  const db = await openSession();
+  await review("plank");
+  failNextSave(db);
+  await tap(button("Never again"));
+  await act(async () => {});
+  expect(document.querySelector("[role=alert]")).toBeNull();
+  await tap(button("Close"));
+  await diskFull();
+  expect(button("Never again")).toBeDefined();
+});
+
+test("a failed skip in Cycle review shows once the reason sheet closes, and stays on the next visit", async () => {
+  const db = await openSession({}, [PLANK]);
+  await review("pull-up");
+  // The skip saves first, then the ban.
+  failNextSave(db);
+  await tap(button("Never again"));
+  expect(document.querySelector("[role=alert]")).toBeNull();
+  await tap(button("Close"));
+  await diskFull();
+  await goHome();
+  await tap(button("Review cycle"));
+  expect(document.body.textContent, "the device still misses the skip").toContain("disk full");
+});
+
 test("the third swap in a row mid-session offers a ban and keeps the swap", async () => {
   vi.stubGlobal("indexedDB", new IDBFactory());
   const db = await openSession(OPEN, [{ exerciseId: "plank" }], [], 2);

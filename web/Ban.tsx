@@ -1,5 +1,5 @@
 import type { Exercise, Session } from "../core/schema.ts";
-import { localDate, type Mark, swapStreak } from "./session.ts";
+import { capital, localDate, type Mark, swapStreak } from "./session.ts";
 import { CloseButton, Sheet } from "./Sheet.tsx";
 import type { StoredDoc } from "./store.ts";
 
@@ -33,7 +33,7 @@ export function BanSheet({ exercise, onMark, onRestore, onClose }: BanProps) {
           // The ban can still be on its way to the docs.
           onPick={() => onMark(exercise.id, { ban: { ...(exercise.ban ?? banToday()), reason } })}
         >
-          {reason[0]!.toUpperCase() + reason.slice(1)}
+          {capital(reason)}
         </CloseButton>
       ))}
     </Sheet>

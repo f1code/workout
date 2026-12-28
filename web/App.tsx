@@ -4,6 +4,8 @@ import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "jso
 import { phaseAt } from "../core/picker.ts";
 import type { Session } from "../core/schema.ts";
 import { explain, signOut } from "./account.ts";
+import { banToday } from "./Ban.tsx";
+import { CycleReview } from "./CycleReview.tsx";
 import { History, type Place, placeOf, timeFormat } from "./History.tsx";
 import { ReloadButton } from "./ReloadButton.tsx";
 import { SessionScreen } from "./Session.tsx";
@@ -18,12 +20,16 @@ import {
   liveCycle,
   loggedTotal,
   type Mark,
+  openCount,
   openTotal,
+  PHASE_LABELS,
   positionIn,
+  prescriptionDoc,
   type SessionChange,
+  skip,
   unfinishedSession,
 } from "./session.ts";
-import { type CycleBody, importDocs, put, readAll, remove, type StoredDoc } from "./store.ts";
+import { type Change, type CycleBody, importDocs, put, readAll, remove, type StoredDoc } from "./store.ts";
 import { awaitsFirstPull, passes, sync, type SyncProblem, toPush } from "./sync.ts";
 import {
   applyEdit,
@@ -49,8 +55,6 @@ import { type Parsed, parse, parseText, type Problem, toBackup } from "./transfe
 const endFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const agoFormat = new Intl.RelativeTimeFormat("en-GB", { numeric: "auto" });
 
-const PHASE_LABELS = { base: "Base", build: "Build", peak: "Peak" };
-
 type Screen = "home" | "setup" | "session";
 
 export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredDoc[] }) {
@@ -63,7 +67,7 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
   const [finishing, setFinishing] = useState(false);
   const cycle = liveCycle(docs);
   /**
-   * Set while History shows, on top of `screen`.
+   * Set while History or Cycle review shows, on top of `screen`.
    * Also this history entry's state, so a reload keeps it. Render tests have no `history`.
    */
   const [place, setPlace] = useState(() => (cycle ? placeOf(globalThis.history?.state) : undefined));
@@ -158,7 +162,7 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
   // Outdated: the cycle may be among the docs this version cannot read.
   const pulling = awaitsFirstPull() || syncProblem === "outdated";
   // The cycle id: a pull can bring a newer cycle, and an open setup's pick comes from the old one.
-  const opened = place ? "history" : screen === "setup" ? `setup ${cycle?.id}` : screen;
+  const opened = place ? place.screen : screen === "setup" ? `setup ${cycle?.id}` : screen;
   const shown = cycle ? opened : pulling ? "first pull" : "no cycle";
   const lastShown = useRef(shown);
   // The control that held focus is gone.
@@ -223,16 +227,35 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
     }
   }
 
-  async function markExercise(exerciseId: string, mark: Mark) {
+  async function saveMark(mark: string, change: Change) {
     // A second failure must show, and be announced, again.
-    const key = `${exerciseId} ${Object.keys(mark)}`;
-    setMarkFailure((failure) => (failure?.mark === key ? undefined : failure));
-    const exercise = libraryOf(docs).find((e) => e.id === exerciseId)!;
+    setMarkFailure((failure) => (failure?.mark === mark ? undefined : failure));
     try {
-      store(await put(db, { id: `exercise:${exerciseId}`, kind: "exercise", body: { ...exercise, ...mark } }));
+      store(await put(db, change));
     } catch (error) {
-      setMarkFailure({ mark: key, message: (error as Error).message });
+      setMarkFailure({ mark, message: (error as Error).message });
     }
+  }
+
+  function markExercise(exerciseId: string, mark: Mark) {
+    const exercise = libraryOf(docs).find((e) => e.id === exerciseId)!;
+    const body = { ...exercise, ...mark };
+    void saveMark(`${exerciseId} ${Object.keys(mark)}`, { id: `exercise:${exerciseId}`, kind: "exercise", body });
+  }
+
+  function markPrescription(exerciseId: string, anchor: boolean) {
+    const { id, body } = prescriptionDoc(docs, cycle!.id, exerciseId)!;
+    void saveMark(`${exerciseId} anchor`, { id, kind: "prescription", body: { ...body, anchor, anchorByUser: true } });
+  }
+
+  /** From Cycle review: a session the user can resume must not go on with the exercise. */
+  function banExercise(exerciseId: string) {
+    const row = session?.body.exercises.find((e) => e.exerciseId === exerciseId);
+    // Any edit would make a session past its time limit resumable again.
+    if (run && row && openCount(row) && isResumable(run.doc, !!timer, Date.now())) {
+      update(applyEdit(run, skip(run.doc.body, exerciseId), Date.now()));
+    }
+    markExercise(exerciseId, { ban: banToday() });
   }
 
   function changeTimer(next: Timer | undefined) {
@@ -319,6 +342,21 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
       </NoCycle>
     );
   }
+  const error = saveError ?? markError;
+  if (place?.screen === "review") {
+    return (
+      <CycleReview
+        docs={docs}
+        cycle={cycle}
+        place={place}
+        error={error}
+        onPlace={changePlace}
+        onMark={markExercise}
+        onBan={banExercise}
+        onAnchor={markPrescription}
+      />
+    );
+  }
   if (place) return <History docs={docs} place={place} onPlace={changePlace} />;
   if (screen === "setup") {
     const errors = { saveError, markError };
@@ -345,7 +383,6 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
       />
     );
   }
-  const error = saveError ?? markError;
   const resumable = run && isResumable(run.doc, !!timer, now);
   return (
     <Home
@@ -368,6 +405,15 @@ export function App({ db, initialDocs }: { db: IDBDatabase; initialDocs: StoredD
       )}
       <button className="btn" onClick={() => changePlace({ screen: "history" }, false)}>
         View history
+      </button>
+      <button
+        className="btn"
+        onClick={() => {
+          setMarkFailure(undefined);
+          changePlace({ screen: "review" }, false);
+        }}
+      >
+        Review cycle
       </button>
     </Home>
   );

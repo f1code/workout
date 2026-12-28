@@ -98,6 +98,20 @@ a.btn { display: grid; place-items: center; text-align: center; text-decoration:
 .chip:has(:checked) { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .chip:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-3); }
+.filters label:not(.chip) { display: grid; gap: var(--space-1); font-weight: 600; }
+.filters .chips { grid-column: 1 / -1; }
+/* Safari keeps a native select under 48 px, so the arrow is drawn here. */
+.select {
+  appearance: none; width: 100%; min-height: var(--target); padding: 0 var(--space-5) 0 var(--space-2);
+  font: 600 var(--text-m)/1.2 var(--font); color: var(--ink);
+  background:
+    linear-gradient(45deg, transparent 50%, var(--ink) 50%) right 14px center / 6px 6px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--ink) 50%) right 8px center / 6px 6px no-repeat,
+    var(--surface);
+  border: var(--stroke) solid var(--border); border-radius: var(--radius-control); cursor: pointer;
+}
+
 .rows { padding: 0; list-style: none; }
 .rows > li {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-2);
@@ -157,7 +171,7 @@ del.how-to-name { text-decoration-line: underline line-through; }
 /* List and detail: the list is the first child, the detail the second. */
 .columns { display: grid; align-items: start; }
 .columns > * { min-width: 0; }
-.detail { display: grid; gap: var(--space-5); }
+:is(.detail, .list) { display: grid; gap: var(--space-5); }
 .rows > li:has(> [aria-current]) {
   margin-inline: calc(-1 * var(--space-3)); padding-inline: calc(var(--space-3) - 4px) var(--space-3);
   background: var(--surface); border-left: 4px solid var(--ink);
@@ -237,6 +251,8 @@ html:has(dialog[open]) { overflow: hidden; }
   margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0;
   color: var(--ink); background: none; border: 0; border-radius: var(--radius-control); cursor: pointer; transition: transform var(--fast);
 }
+/* Room for the focus ring: the detail scrolls, so it clips. */
+.detail .star { margin-right: 0; }
 .star:active { transform: scale(0.97); }
 .star svg { width: 1.75rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .star[aria-pressed="true"] svg { fill: currentColor; }

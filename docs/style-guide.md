@@ -130,11 +130,13 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - Link drawn as a button (Watch video): secondary, no underline.
 - Reshuffle: secondary, full width, session setup, between the status line and the exercises. Invalid minutes: disabled, "Reshuffle (check minutes)". When the new session has no new main exercise, the status line says "About 28 min. Reshuffle found no other main exercise."
 - Start set: secondary, full width of the card, below the set rows. Names the first open row ("Start set 2"), and the side when the other is checked ("Start set 2, right side"). `duration` and `weight_duration` only; hidden while a countdown runs.
-- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Discard session, Sign out, Add a set, Remove set, Past sets, Swap, Remove, Add back, Never again.
+- Quiet: no border, underlined `--ink` text, still 48 px tall. For Export data, Discard session, Sign out, Add a set, Remove set, Past sets, Swap, Remove, Add back, Never again, and Restore in Cycle review.
 - Disabled: `--muted` text, `--line` border. Say why in the label ("Watch video (offline)").
 - Pressed: `scale(0.97)` over `--fast`.
 
-**Chip.** Radio button drawn as a control: min 48 × 48 px, `--stroke` `--border` edge, `--radius-control`, weight 600. Selected: `--ink` fill, `--bg` text. Chips in a row wrap.
+**Chip.** Radio button drawn as a control: min 48 × 48 px, `--stroke` `--border` edge, `--radius-control`, weight 600. Selected: `--ink` fill, `--bg` text. Chips in a row wrap. Several at once: checkboxes, as in the Cycle review filters.
+
+**Select.** Native `<select>`, label above at 600: 48 px tall, `--surface`, `--stroke` `--border`, `--radius-control`, weight 600, `--ink` arrow at the right.
 
 **Card.** `--surface`, 1 px `--line`, `--radius-surface`, padding `--space-4`. Marks the current exercise in a session. Home, empty state and collapsed rows use no card.
 
@@ -166,7 +168,7 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 - A removed row keeps its place, name crossed out in `--muted`, one button: "Add back".
 - A row skipped in a session looks the same, without underline. Below the name in `--muted` `--text-s`: "Skipped" or "Skipped, 1 of 3 sets logged". Add back opens its card.
 
-**Exercise name.** Underlined = opens the how-to sheet: the setup row (name and dose are one button), the open card's title and its harder variant, a session detail's row (name and sets are one button) and the title of past sets, min height `--target`. A removed row keeps underline and line-through. A collapsed session row has no underline: its tap expands the row.
+**Exercise name.** Underlined = opens the how-to sheet: the setup row (name and dose are one button), the open card's title and its harder variant, a session detail's row (name and sets are one button), the title of past sets and of the Cycle review detail, min height `--target`. A removed row keeps underline and line-through. A collapsed session row has no underline: its tap expands the row. Nor has a Cycle review row: its tap opens the detail.
 
 **Cues.** Open card only, under the dose and any harder variant: first three, separated by commas, `--text-m` `--ink`. No cue, no line.
 
@@ -216,10 +218,10 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 
 **Resume banner.** Home, above "Resume workout", while a session is unfinished and has a logged set or a running timer, or for 12 hours after a swap or a skip. "Session in progress" at 600, below it "5 of 14 sets logged, started 18:05" in `--muted` `--text-s`. The total leaves out the open sets of skipped exercises. No card, no fill. While it shows, Discard session (quiet) sits between "Resume workout" and "View history". Its dialog: "Discard session? 5 logged sets will not count.", or "Discard session? No sets logged."
 
-**Home buttons.** In order: Start or Resume workout (primary), Discard session (quiet, see Resume banner), View history (secondary), Export data, Sign out (quiet).
+**Home buttons.** In order: Start or Resume workout (primary), Discard session (quiet, see Resume banner), View history (secondary), Review cycle (secondary), Export data, Sign out (quiet).
 
 **List and detail.** `.columns`: list first, detail second; `.columns-open` once a row is picked.
-- Below 48 rem: one column shows, the list or the detail. From 48 rem: both, gap `--space-6`. Without a pick the detail says "Select a session." in `--muted`.
+- Below 48 rem: one column shows, the list or the detail. From 48 rem: both, gap `--space-6`. Without a pick the detail says "Select a session." or "Select an exercise." in `--muted`.
 - The detail is sticky with its own scroll, so it stays in view far down the list. It ends at the Back bar once the page has scrolled past the title.
 - Picked row: `aria-current="true"`, `--surface` fill, 4 px `--ink` bar at the left. The text does not move. No yellow, no card.
 - One Back button (secondary) in a sticky bar, one step per press. Picking another row while a detail shows adds no step.
@@ -229,6 +231,21 @@ System font, weights 400, 600, 800 (700 for exercise names and inputs).
 **Session row.** History, newest first, every cycle. Date at 600 ("Sat, 26 Dec 2026"), below it start time, trained minutes and count of exercises with a logged set in `--muted` `--text-s` ("18:05, 42 min, 6 exercises"). The row is one button. Empty: "No finished session yet. Start workout on Home begins one."
 
 **Session detail.** Date as title, then Warmup, Main, Cooldown. Each row: name, sets on one line at `--text-s`, unit in `--muted`: "12.5 × 9, 12.5 × 8 kg × reps", "8, 8, 7 reps, each side", "30 s, 30 s", "20 kg × 40 s, 20 kg × 30 s each side". No logged set: "Skipped" in `--muted`. The row ends in a quiet "Past sets". An exercise missing from the library shows its id, no underline, no unit.
+
+**Cycle review filters.** First in the list, in this order; the phone hides them with the list.
+- Select "Show": Base, Build, Peak, Whole cycle, Whole library. Opens on the current phase. Select "Focus": Goal and health, Goal, Health. Side by side, stacked at 320 px.
+- Checkbox chips Anchors, Favorites, Banned: checked shows only those. All filters combine.
+- Below, `role="status"`: "26 exercises", "1 exercise", or "No exercise matches. Change the filters."
+- They keep their values from list to detail and back, and reset on Home and on reload.
+
+**Cycle review row.** Groups under `h2`: Warmup, Power, Strength, Accessory, Core, Conditioning, Cooldown, Not in this cycle; no empty group. By name. The row is one button: name at 600, below it in `--muted` `--text-s` "Goal, anchor, favorite". Banned: name crossed out, "banned" last.
+
+**Cycle review detail.** Name as title, Favorite on its right. The filters do not affect it.
+- "Strength, goal, anchor" or "Core, health, rotating"; warmups and cooldowns say neither. Then phases, "3 sets of 6–10 reps, each side, 90 s rest", "Banned: hurts" or "Banned", Why. Outside the cycle: "Not in this cycle".
+- Make anchor or Remove anchor: secondary, full width; main exercises of the cycle only. Banned: disabled, "Make anchor (banned)".
+- Refused: under the button, plain text with `role="alert"`, no `--danger`: "Not changed. At most 6 anchors per phase. Too many in: Base, Build." It goes with the next pick or a change that passes.
+- Never again or Restore: quiet, full width. Never again opens the reason sheet; no swap sheet follows. The how-to opened from the title has no actions.
+- A failed save shows above Back, once the sheet closes.
 
 **Past sets.** Exercise name as title. "Best set" with its date: heaviest weight, then most reps or seconds; in a tie, the first. Below, one row per session with a logged set, newest first: date and time at 600, sets as in the session detail. None: "No sets logged yet."
 

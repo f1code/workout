@@ -1,9 +1,11 @@
 import { cyclePosition as sumPosition, openSeconds, trainedMinutes as estimateTrained } from "../core/estimate.ts";
+import { MAX_ANCHORS, MIN_ANCHORS } from "../core/lint.ts";
 import {
   type HistorySession, type PickedExercise, type PickedSession, type PickInput, swapCandidates,
 } from "../core/picker.ts";
 import {
-  type Cycle, type Exercise, isMain, isTimed, isWeighted, LoggedSet, type Prescription, rangeOf, type Session, SessionMinutes,
+  type Cycle, type Exercise, isMain, isTimed, isWeighted, LoggedSet, type Phase, PHASES, type Prescription, rangeOf, type Session,
+  SessionMinutes, SLOTS,
 } from "../core/schema.ts";
 import type { Change, StoredDoc } from "./store.ts";
 
@@ -24,14 +26,19 @@ export function liveCycle(docs: StoredDoc[]): CycleDoc | undefined {
     .sort((a, b) => b.updatedAt - a.updatedAt)[0];
 }
 
-const prescriptionsOf = (docs: StoredDoc[], cycleId: string): Prescription[] =>
+const prescriptionDocs = (docs: StoredDoc[], cycleId: string) =>
   live(docs)
     .filter((doc) => doc.kind === "prescription")
-    .filter(({ id }) => id.startsWith(`${cycleId.replace("cycle:", "prescription:")}:`))
-    .map(({ body }) => body);
+    .filter(({ id }) => id.startsWith(`${cycleId.replace("cycle:", "prescription:")}:`));
+
+const prescriptionsOf = (docs: StoredDoc[], cycleId: string): Prescription[] =>
+  prescriptionDocs(docs, cycleId).map(({ body }) => body);
+
+export const prescriptionDoc = (docs: StoredDoc[], cycleId: string, exerciseId: string) =>
+  prescriptionDocs(docs, cycleId).find(({ body }) => body.exerciseId === exerciseId);
 
 export const whyOf = (docs: StoredDoc[], cycleId: string, exerciseId: string) =>
-  prescriptionsOf(docs, cycleId).find((p) => p.exerciseId === exerciseId)?.why;
+  prescriptionDoc(docs, cycleId, exerciseId)?.body.why;
 
 const sessions = (docs: StoredDoc[]): SessionDoc[] =>
   live(docs)
@@ -244,8 +251,9 @@ export function sessionChange(start: Start): SessionChange {
   return { id, kind: "session", body };
 }
 
+/** `target`: a text for a range. */
 export function doseText(
-  { sets, target, weightKg }: Pick<SessionExercise, "sets" | "target" | "weightKg">,
+  { sets, target, weightKg }: Pick<SessionExercise, "sets" | "weightKg"> & { target: number | string },
   { measure, perSide }: Pick<Exercise, "measure" | "perSide">,
 ): string {
   const unit = isTimed(measure) ? "s" : target === 1 ? "rep" : "reps";
@@ -409,3 +417,79 @@ export const finish = (session: Session, library: Exercise[], finishedAt: number
   finishedAt,
   trainedMinutes: loggedMinutes(session, library),
 });
+
+export const PHASE_LABELS = { base: "Base", build: "Build", peak: "Peak" };
+
+/** "Base, Build" */
+export const phaseText = (names: Phase["name"][]) =>
+  PHASES.filter((name) => names.includes(name)).map((name) => PHASE_LABELS[name]).join(", ");
+
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** `prescription`: undefined outside the cycle. */
+export type ReviewRow = { exercise: Exercise; prescription: Prescription | undefined };
+
+/** `anchors`, `favorites`, `banned`: true shows only those. */
+export type ReviewFilters = {
+  show: Phase["name"] | "cycle" | "library";
+  focus: Prescription["focus"] | "all";
+  anchors: boolean;
+  favorites: boolean;
+  banned: boolean;
+};
+
+/** The live library by name: a mark must not move a row. */
+export function reviewRows(docs: StoredDoc[], cycleId: string): ReviewRow[] {
+  const prescriptions = new Map(prescriptionsOf(docs, cycleId).map((p) => [p.exerciseId, p]));
+  return libraryOf(live(docs))
+    .map((exercise) => ({ exercise, prescription: prescriptions.get(exercise.id) }))
+    .sort((a, b) => a.exercise.name.localeCompare(b.exercise.name));
+}
+
+export const isAnchor = (prescription: Prescription) => isMain(prescription) && prescription.anchor;
+
+/** In slot order, without empty groups. */
+export function reviewGroups(rows: ReviewRow[], { show, focus, anchors, favorites, banned }: ReviewFilters) {
+  const kept = rows.filter(
+    ({ exercise, prescription: p }) =>
+      (show === "library" || (p && (show === "cycle" || p.phases.includes(show)))) &&
+      (focus === "all" || p?.focus === focus) &&
+      (!anchors || (p && isAnchor(p))) &&
+      (!favorites || exercise.favorite) &&
+      (!banned || exercise.ban),
+  );
+  return [...SLOTS, undefined]
+    .map((slot) => ({
+      title: slot ? capital(slot) : "Not in this cycle",
+      rows: kept.filter(({ prescription }) => prescription?.slot === slot),
+    }))
+    .filter(({ rows }) => rows.length);
+}
+
+/** Why the exercise's anchor mark cannot flip. Checks only the limit the change moves toward, so a repair passes. */
+export function anchorRefusal(rows: ReviewRow[], changed: Prescription): string | undefined {
+  const others = rows.flatMap(({ prescription: p }) =>
+    p && p.exerciseId !== changed.exerciseId && isAnchor(p) ? [p] : [],
+  );
+  const fault = (rule: string, what: string, breaks: (anchors: Prescription[]) => boolean) => {
+    const phases = changed.phases.filter((name) => breaks(others.filter((p) => p.phases.includes(name))));
+    return phases.length > 0 && `${rule} ${what} in: ${phaseText(phases)}.`;
+  };
+  const noHealth = (anchors: Prescription[]) => !anchors.some((p) => p.focus === "health");
+  const faults = changed.anchor
+    ? [
+        fault(`At least ${MIN_ANCHORS} anchors per phase.`, "Too few", (anchors) => anchors.length < MIN_ANCHORS),
+        changed.focus === "health" && fault("Each phase needs a health anchor.", "None left", noHealth),
+      ]
+    : [fault(`At most ${MAX_ANCHORS} anchors per phase.`, "Too many", (anchors) => anchors.length >= MAX_ANCHORS)];
+  const text = faults.filter(Boolean).join(" ");
+  return text ? `Not changed. ${text}` : undefined;
+}
+
+/** "3 sets of 6–10 reps, each side, 90 s rest" */
+export function rangeText(prescription: Prescription, exercise: Exercise): string {
+  const { sets, restSec } = prescription;
+  const [low, high] = rangeOf(prescription);
+  const dose = doseText({ sets, target: low === high ? low : `${low}–${high}` }, exercise);
+  return restSec ? `${dose}, ${restSec} s rest` : dose;
+}

@@ -73,10 +73,10 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 ### 6.3 Cycle review
 
-- V1 M Exercises grouped by slot; filters: phase, focus, anchor, favorite, banned. "Whole library" shows exercises outside the cycle.
-- V2 M Per exercise: open how-to, favorite (§6.6), never again or restore (§6.5), make or unmake anchor (at most 6 per phase), set `videoUrl`.
+- V1 M Exercises grouped by slot; filters: phase, focus, anchor, favorite, banned. They combine. The phase filter opens on the current phase and also offers the whole cycle and the whole library, which adds the exercises outside the cycle.
+- V2 M Per exercise: open how-to, favorite (§6.6), never again or restore (§6.5), make or unmake anchor (main exercises only; the app refuses a change that takes a phase over 6 or under 4 anchors, or removes its last health anchor). Deferred: set `videoUrl`; the search of H2 covers it.
 - V3 M User marks survive AI revision, within C3.
-- V4 M "Jump to next phase", with confirmation. No step back.
+- V4 M "Jump to next phase", with confirmation. No step back. Deferred.
 
 ### 6.4 Exercise requests (AI, needs network)
 
@@ -101,7 +101,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 - N6 S After a ban, app offers a replacement request, prefilled and editable: "Replace Overhead press (strength, vertical push). Reason: hurts."
 - N7 S Replacement proposals keep the role (slot, pattern, phases) and follow the reason: hurts → different joint angle or lower load; no equipment → owned equipment; too hard → easier variant.
 - N8 S Accepted replacement inherits the old prescription's priority, phases and anchor mark, and links to it.
-- N9 S Mid-session: a ban skips the exercise's open sets, then, without a logged set, opens the swap sheet of the offline picker; the offer waits for the finish screen. Offline: the offer waits as a note on cycle review.
+- N9 S Mid-session: a ban skips the exercise's open sets, then, without a logged set, opens the swap sheet of the offline picker; the offer waits for the finish screen. Offline: the offer waits as a note on cycle review. A ban in cycle review skips the open sets too, while the session is one to resume; no swap sheet, and Restore there leaves them skipped.
 - N10 S Lint sets the offer's weight: role still covered → small link; role now empty → warning naming the hole.
 - N11 S Reason `hurts` offers to add a line to profile limitations.
 - N12 S Three swaps of the same exercise in a row prompt "Never again?": swapped out in each of the last three sessions that proposed it, today's included, before start or mid-session. After a "no" it asks again at six.
@@ -166,7 +166,7 @@ Priority: **M** must v1 · **S** should v1 · **L** later.
 
 ### 6.11 How-to
 
-- H1 M Tap the exercise name (in the expanded card during a session, anywhere else in lists) → sheet: why, setup, steps, cues, mistakes, "Watch video". Why: what the exercise trains and how that serves the goal, from the session's cycle; in history, from the active cycle. No text or no prescription there: no section. Exception: swap candidates, where a tap swaps.
+- H1 M Tap the exercise name (in the expanded card during a session, anywhere else in lists) → sheet: why, setup, steps, cues, mistakes, "Watch video". Why: what the exercise trains and how that serves the goal, from the session's cycle; in history, from the active cycle. No text or no prescription there: no section. Exceptions: swap candidates, where a tap swaps; cycle review rows, where a tap opens the detail and its title the sheet.
 - H2 M Video: `videoUrl` when pinned, else YouTube search for `videoQuery`.
 - H3 M Text works offline; video button disabled offline.
 - H4 S Open card shows up to three cues inline; collapsed rows badge never-done exercises.

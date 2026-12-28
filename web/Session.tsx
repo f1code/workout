@@ -345,7 +345,7 @@ export function SessionScreen(props: SessionProps) {
 
 type StarProps = { exercise: Exercise; onMark: SessionProps["onMark"] };
 
-function Star({ exercise: { id, favorite }, onMark }: StarProps) {
+export function Star({ exercise: { id, favorite }, onMark }: StarProps) {
   return (
     <button className="star" aria-label="Favorite" aria-pressed={favorite} onClick={() => onMark(id, { favorite: !favorite })}>
       <svg viewBox="0 0 24 24" aria-hidden="true">

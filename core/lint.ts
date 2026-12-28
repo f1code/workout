@@ -19,6 +19,10 @@ export type Rule =
   | "counts";
 
 export type Finding = { rule: Rule; item: string; message: string };
+/** Per phase. */
+export const MIN_ANCHORS = 4;
+export const MAX_ANCHORS = 6;
+
 type Report = (rule: Rule, item: string, message: string) => void;
 type ById = Map<string, Exercise>;
 
@@ -57,8 +61,8 @@ function lintPhases({ cycle }: CycleFile, byId: ById, report: Report) {
       }
     }
     const anchors = main.filter((p) => p.anchor);
-    if (anchors.length < 4 || anchors.length > 6) {
-      report("anchors", name, `${name} has ${anchors.length} anchors, needs 4–6`);
+    if (anchors.length < MIN_ANCHORS || anchors.length > MAX_ANCHORS) {
+      report("anchors", name, `${name} has ${anchors.length} anchors, needs ${MIN_ANCHORS}–${MAX_ANCHORS}`);
     }
     if (!anchors.some((p) => p.focus === "health")) {
       report("anchors", name, `${name} has no anchor with focus health`);

@@ -2,9 +2,10 @@ import { IDBFactory } from "fake-indexeddb";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import windsurfCamp from "../core/fixtures/windsurf-camp.json" with { type: "json" };
 import { pick, type PickedExercise, swapCandidates } from "../core/picker.ts";
-import type { LoggedSet, Session } from "../core/schema.ts";
+import type { LoggedSet, Prescription, Session } from "../core/schema.ts";
 import {
   addBack,
+  anchorRefusal,
   applySwaps,
   type CycleDoc,
   doseText,
@@ -23,8 +24,12 @@ import {
   positionIn,
   prefill,
   previousLog,
+  rangeText,
   recordOf,
   reshuffle,
+  type ReviewFilters,
+  reviewGroups,
+  reviewRows,
   type SessionExercise,
   sessionChange,
   skip,
@@ -701,5 +706,117 @@ describe("swap and skip mid-session", () => {
     const logged = row("pull-up", [set(6), null]);
     expect(minutes({ ...logged, skipped: true })).toBe(minutes(logged));
     expect(minutes({ ...row("pull-up", [null, null]), skipped: true })).toBe(0);
+  });
+});
+
+describe("cycle review", () => {
+  const ALL: ReviewFilters = { show: "cycle", focus: "all", anchors: false, favorites: false, banned: false };
+  /** The camp, with changed prescriptions and exercises by id. */
+  function camp(prescriptions: Record<string, Partial<Prescription>> = {}, exercises: Record<string, object> = {}) {
+    return fixtureDocs().map((doc) => {
+      if (doc.kind === "prescription") return { ...doc, body: { ...doc.body, ...prescriptions[doc.body.exerciseId] } };
+      if (doc.kind === "exercise") return { ...doc, body: { ...doc.body, ...exercises[doc.body.id] } };
+      return doc;
+    });
+  }
+  const rowsOf = (docs: StoredDoc[]) => reviewRows(docs, liveCycle(docs)!.id);
+  const outside = (docs: StoredDoc[]) => {
+    const plank = docs.find(({ id }) => id === "exercise:plank") as Extract<StoredDoc, { kind: "exercise" }>;
+    const add = (id: string, name: string, deleted = false) =>
+      ({ ...plank, id: `exercise:${id}`, body: { ...plank.body, id, name, favorite: false, ban: null }, deleted }) as StoredDoc;
+    return [...docs, add("side-plank", "Side plank"), add("bird-dog", "Bird dog"), add("old", "Old", true)];
+  };
+  const ids = (docs: StoredDoc[], filters: Partial<ReviewFilters>) =>
+    reviewGroups(rowsOf(docs), { ...ALL, ...filters }).flatMap(({ rows }) => rows.map(({ exercise }) => exercise.id));
+
+  test("groups follow the slots, rows the name; exercises outside the cycle come last", () => {
+    const docs = outside(fixtureDocs());
+    const groups = reviewGroups(rowsOf(docs), { ...ALL, show: "library" });
+    expect(groups.map(({ title }) => title)).toEqual([
+      "Warmup", "Power", "Strength", "Accessory", "Core", "Conditioning", "Cooldown", "Not in this cycle",
+    ]);
+    expect(groups[1]!.rows.map(({ exercise }) => exercise.name)).toEqual(
+      groups[1]!.rows.map(({ exercise }) => exercise.name).toSorted(),
+    );
+    expect(groups.at(-1)!.rows.map(({ exercise }) => exercise.id)).toEqual(["bird-dog", "side-plank"]);
+    expect(ids(docs, {})).toHaveLength(30);
+  });
+
+  test("filters combine; focus and anchors hide what is outside the cycle", () => {
+    const docs = outside(camp({ "easy-elliptical": { anchor: true } }, {
+      "pull-up": { favorite: true },
+      plank: { favorite: true, ban: { reason: null, date: "2026-12-28" } },
+    }));
+    expect(ids(docs, { show: "base" })).not.toContain("hollow-hold");
+    expect(ids(docs, { show: "build" })).toContain("hollow-hold");
+    expect(ids(docs, { show: "library", focus: "health" })).not.toContain("side-plank");
+    expect(ids(docs, { show: "library", anchors: true }), "a warmup is none").toHaveLength(5);
+    expect(ids(docs, { anchors: true, focus: "health" })).toEqual(["goblet-squat", "push-up"]);
+    expect(ids(docs, { show: "library", favorites: true })).toEqual(["pull-up", "plank"]);
+    expect(ids(docs, { favorites: true, banned: true })).toEqual(["plank"]);
+    expect(reviewGroups(rowsOf(docs), { ...ALL, anchors: true, banned: true })).toEqual([]);
+  });
+
+  const refusal = (docs: StoredDoc[], id: string) => {
+    const rows = rowsOf(docs);
+    return anchorRefusal(rows, rows.find(({ exercise }) => exercise.id === id)!.prescription!);
+  };
+  const on = { anchor: true };
+  const off = { anchor: false };
+
+  test("a seventh anchor is refused, naming only the phases at fault", () => {
+    expect(refusal(camp(), "plank")).toBeUndefined();
+    const six = camp({ "hollow-hold": on });
+    expect(refusal(six, "plank")).toBe("Not changed. At most 6 anchors per phase. Too many in: Build, Peak.");
+    expect(refusal(six, "one-arm-row")).toBe("Not changed. At most 6 anchors per phase. Too many in: Build.");
+    expect(refusal(camp({ plank: { ...on, phases: ["base"] } }), "hollow-hold"), "in other phases").toBeUndefined();
+  });
+
+  test("the fourth anchor and the last health anchor stay", () => {
+    expect(refusal(camp(), "pull-up")).toBeUndefined();
+    const four = camp({ "pull-up": off });
+    expect(refusal(four, "pallof-press")).toBe(
+      "Not changed. At least 4 anchors per phase. Too few in: Base, Build, Peak.",
+    );
+    const oneHealth = camp({ "goblet-squat": off, "dumbbell-swing": on });
+    expect(refusal(oneHealth, "push-up")).toBe(
+      "Not changed. Each phase needs a health anchor. None left in: Base, Build, Peak.",
+    );
+    expect(refusal(oneHealth, "pull-up"), "a goal anchor").toBeUndefined();
+    expect(refusal(camp({ "goblet-squat": off, "hollow-hold": on }), "push-up"), "both rules").toBe(
+      "Not changed. At least 4 anchors per phase. Too few in: Base. " +
+        "Each phase needs a health anchor. None left in: Base, Build, Peak.",
+    );
+  });
+
+  test("a step toward the limits passes", () => {
+    const two = camp({ "pull-up": off, "pallof-press": off, "push-up": off });
+    expect(refusal(two, "plank"), "2 to 3").toBeUndefined();
+    const eight = camp({ plank: on, "dumbbell-swing": on, "face-pull": on });
+    expect(refusal(eight, "plank"), "8 to 7").toBeUndefined();
+  });
+
+  test("only main exercises in the library count as anchors, banned ones too", () => {
+    const warmup = camp({ "hollow-hold": on, "easy-elliptical": on });
+    expect(refusal(warmup, "one-arm-row")).toContain("Too many in: Build.");
+    expect(refusal(camp({ "easy-elliptical": on }), "plank")).toBeUndefined();
+    const missing = camp({ plank: on }).filter(({ id }) => id !== "exercise:plank");
+    expect(refusal(missing, "dumbbell-swing")).toBeUndefined();
+    const banned = camp({ plank: on }, { plank: { ban: { reason: null, date: "2026-12-28" } } });
+    expect(refusal(banned, "dumbbell-swing")).toContain("Too many");
+  });
+
+  test.each([
+    ["pull-up", "3 sets of 3–8 reps, 120 s rest"],
+    ["pallof-press", "3 sets of 8–12 reps, each side, 45 s rest"],
+    ["easy-elliptical", "1 set of 90–120 s"],
+  ])("the dose of %s", (id, text) => {
+    const { exercise, prescription } = rowsOf(fixtureDocs()).find(({ exercise }) => exercise.id === id)!;
+    expect(rangeText(prescription!, exercise)).toBe(text);
+  });
+
+  test("a range with equal ends shows one number", () => {
+    const { exercise, prescription } = rowsOf(camp({ "pull-up": { reps: [1, 1] } })).find((r) => r.exercise.id === "pull-up")!;
+    expect(rangeText(prescription!, exercise)).toBe("3 sets of 1 rep, 120 s rest");
   });
 });

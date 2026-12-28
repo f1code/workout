@@ -17,12 +17,15 @@ import {
 import { SheetOpener } from "./Sheet.tsx";
 import type { StoredDoc } from "./store.ts";
 
-/** Stored as `history.state`. The ids can be stale: a sync can delete the session. */
-export type Place = { screen: "history"; session?: string; exercise?: string };
+/** Stored as `history.state`. The ids can be stale: a sync can delete the doc. */
+export type Place = HistoryPlace | ReviewPlace;
+type HistoryPlace = { screen: "history"; session?: string; exercise?: string };
+export type ReviewPlace = { screen: "review"; exercise?: string };
 
 /** Undefined for the entries of other screens. */
 export function placeOf(state: unknown): Place | undefined {
   const { screen, session, exercise } = (state ?? {}) as Record<string, unknown>;
+  if (screen === "review") return typeof exercise === "string" ? { screen, exercise } : { screen };
   if (screen !== "history") return;
   if (typeof session !== "string") return { screen };
   return typeof exercise === "string" ? { screen, session, exercise } : { screen, session };
@@ -32,7 +35,7 @@ export function placeOf(state: unknown): Place | undefined {
 const dateFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 export const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 
-type HistoryProps = { docs: StoredDoc[]; place: Place; onPlace: (place: Place, replace: boolean) => void };
+type HistoryProps = { docs: StoredDoc[]; place: HistoryPlace; onPlace: (place: Place, replace: boolean) => void };
 
 export function History({ docs, place, onPlace }: HistoryProps) {
   const [howTo, setHowTo] = useState<Exercise>();
